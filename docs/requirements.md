@@ -2,7 +2,7 @@
 
 Source: `requirements-input.md` (the user's original input). This file records interview answers, conflicts resolved, and assumptions. Each assumption has a one-line rationale.
 
-Status: interview batches 1 and 2 answered and recorded. Design (`docs/design.md`) not yet written or approved.
+Status: interview batches 1 and 2 answered and recorded. Phase 4 scope decided. Design drafted in `docs/design.md`, awaiting answers to Q1–Q8 and approval. No firmware yet.
 
 ## 1. Interview answers (batch 1)
 
@@ -53,20 +53,30 @@ Status: interview batches 1 and 2 answered and recorded. Design (`docs/design.md
 | A6 | 12 V divider ratio 11:1 (100k/10k). The reading is about 1.5% low against the meter. | Measured in bring-up. Calibrate later with the ADC. |
 | A7 | Any sensor fault, low-voltage trip, or hard-limit trip forces cooler OFF and raises an alarm. | Section 12 fail-safe state: "control OFF, ALARM". |
 | A8 | Control is on/off hysteresis only. No PWM, no auto-tuning, no schedules, no compressor minimum off-time. | Sections 5 and 10. No compressor. |
-| A9 | Logging uses one-minute averages: 2,880 samples per channel for 48 h, 5 channels. At 2 bytes each that is about 29 KB, which fits in RAM. | Arithmetic from section 9. Kept in flash, written in batches (batch 2). Flash wear to be checked in the risk review. |
+| A9 | Logging uses one-minute averages, 5 channels, 48 h. **Superseded by D-21:** the log is stored in flash (two alternating 24 h LittleFS files, about 28 KB). RAM holds only the current minute and one 15-minute batch. | The original RAM estimate left no margin for the web server. Design section 9. |
 | A10 | Hardware watchdog enabled. The MOSFET pin is driven LOW first in setup, before anything else. | CLAUDE.md rule 6. Section 12 asks Claude to recommend. |
 | A11 | Non-blocking cooperative scheduler using `millis()`. No FreeRTOS tasks. | CLAUDE.md rules 7 and 8. |
 | A12 | LM2596 buck (12 V to 5 V) powers the ESP32-S2 mini and sensors. TEC and fan run directly from 12 V through the MOSFET. 5 A fuse upstream of the buck. | Section 6 and section 12. Peak TEC current about 4 A needs checking against the fuse rating in the risk review. |
 | A13 | Setpoint bounds: min setpoint ≥ low hard limit + 1.0 °C; max setpoint ≤ high hard limit − 1.0 °C. Hard limits validated so low < min < max < high. | User answer, batch 2. Keeps the control band inside the hard limits. |
 | A14 | Heating is not controlled. The slide switch stays in COOL. | Section 2. |
 | A15 | Built-in LED shows a heartbeat while the firmware runs. | Batch 2 answer. Gives a visible sign of a live loop. |
+| A16 | Temperature offset setting (±3.0 °C, default 0.0) applied once to the reading. Control and display use the corrected value. Raw and corrected values are both logged. **Pending Q3.** | Requirement section 11 asks for "temperature offset setting: yes". Not in batches 1 or 2. |
+| A17 | Factory reset resets control settings only (min and max setpoints, mode AUTO, manual OFF). Hard limits, LVC, offset and time zone are kept. **Pending Q4.** | Section 11 says "reset to Auto mode, default max/min", with confirmation. Scope not stated. |
+| A18 | Energy totals (Phase 3) survive power loss, saved every 15 min. **Pending Q5.** | Phase 3 needs the totals to persist. Persistence not stated. |
+| A19 | "Theoretical energy with no control" = mean measured ON power × elapsed time. **Pending Q6.** | Section 14 Phase 3 asks for it without a definition. |
+| A20 | AP: open 30 s waiting for the first client, then closed. Once a client connects, closes after 5 min inactivity (matrix clock value). Login uses a fixed PIN and a WPA2 passphrase in the git-ignored `secrets.h`. **Pending Q1 and Q2.** | Section 14 Phase 2 gives the 30 s timeout. The matrix clock PIN is random and displayed on its LED, which this device does not have. |
+| A21 | Minimum band between min and max setpoints is 1.0 °C. | Not stated. Prevents rapid cycling if the two setpoints are equal. |
+| A22 | Low-voltage trip and restore need 10 s of continuous condition (debounce). | Bring-up logged 11.25–11.37 V at switch-on. Without debounce every start would trip the lockout. |
+| A23 | Alarm LED: flash table in design section 7 (code = count of blinks, priority order, cycled). **Pending Q8.** | Section 8 asks Claude to establish the table. |
+| A24 | Failure to cool raises an alarm only. The cooler keeps running under normal control. **Pending Q7.** | Section 12 fail-safe is for faults. A failure to cool is not a sensor or voltage fault. |
+
 ## 4. Open items (for design)
 
-- Alarm flash table for the single red LED, and alarm priority when several alarms are active (Claude proposes in design).
-- Watchdog approach (Claude proposes in design).
-- OTA: nice to have. Depends on flash size of the S2 mini and log storage. To be checked.
-- Phase 4 graphs: scope to be set in design (only the minimum useful views).
+- Answers to design questions Q1–Q8 (design section 12). Each is linked to A16–A24 above.
+- Watchdog: task watchdog, 10 s, fed every pass (design section 6.3). Approved with the design.
+- OTA: feasible on 4 MB flash, with a log that needs no RAM (design section 14). Not in Phases 1–4.
 - Calibration: ACS712 zero and gain (second load point), and the 12 V divider reading (1.5% low). Done after hardware is in the enclosure.
+- Risk review items (design section 15): LVC inrush, fuse margin, IRLZ44N at 3.3 V, gate network, LM2596 under load, flash wear, watchdog API.
 
 ## 5. Phase 4 scope (decided)
 

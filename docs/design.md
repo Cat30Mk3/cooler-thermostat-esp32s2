@@ -1,0 +1,429 @@
+# Cooler Thermostat Design
+
+Status: **draft for approval.** No firmware is written until this document is approved (CLAUDE.md phase order).
+Inputs: [requirements.md](./requirements.md), [decisions.md](./decisions.md), [requirements-input.md](./requirements-input.md).
+
+Items marked **(proposed)** are Claude's recommendations. Items marked **(pending Q#)** need your answer in the approval batch (section 12).
+
+---
+
+## 1. Hardware facts used in this design
+
+| Item | Value | Source |
+|---|---|---|
+| MCU board | Wemos / Lolin ESP32-S2 mini | user |
+| Flash | 4 MB | PlatformIO board definition `lolin_s2_mini.json` (`flash_size: 4MB`) |
+| RAM | 320 KB SRAM (`maximum_ram_size` 327680) | same file |
+| PSRAM | Board flag `BOARD_HAS_PSRAM` is set. Not relied on. | same file. Unverified on the physical board. |
+| Framework | Arduino on `espressif32@6.3.2` (Arduino-ESP32 2.0.x) | platformio.ini, D-01 |
+| Pins | See section 2 | bring-up tests |
+
+Pins used:
+
+| Function | GPIO | Notes |
+|---|---|---|
+| AP trigger button | 37 | INPUT_PULLUP, active LOW, FALLING interrupt |
+| Built-in LED | 15 | heartbeat, 1 Hz |
+| Red alarm LED | 21 | coded flashes (section 7) |
+| Yellow AP LED | 17 | on while the AP is open |
+| MOSFET gate | 36 | 150 Ω series, 10 kΩ gate-to-source pull-down. IRLZ44N low-side. |
+| Blue cooling LED | none | in the MOSFET drain circuit, lit whenever the MOSFET conducts (D-08) |
+| DS18B20 data | 6 | 4.7 kΩ pull-up to 3.3 V (D-05) |
+| ACS712 OUT | 1 (ADC1_0) | 10k/20k divider, ratio 1.5 |
+| 12 V sense | 2 (ADC1_1) | 100k/10k divider, ratio 11 |
+| I2C SDA / SCL | 33 / 35 | DS3231 at 0x68. Module EEPROM at 0x57 is not used. |
+
+**Default-off at reset.** At reset the MOSFET gate pin is an input. The 10 kΩ pull-down holds the MOSFET off. GPIO36 is not a strapping pin on the ESP32-S2, so the boot process does not drive it high. This is a hardware fail-safe and does not depend on firmware. To be confirmed against the S2 datasheet in the risk review.
+
+---
+
+## 2. Architecture
+
+### 2.1 Layers and dependency rule
+
+```
+main.cpp (wiring only)
+   │
+   ├── Scheduler ─────────────── calls each task at its rate
+   ├── Web / AP (Phase 2, 4) ─── reads state, sends settings changes
+   │
+   ├── Control (PURE)  ───────── decides cooler ON/OFF, alarms, energy math
+   │      ▲ inputs as plain structs; no Arduino, no ESP calls
+   │
+   ├── Hardware adapters ─────── implement ISensor, IActuator, IClock
+   │      Sensors (DS18B20, ACS712, 12 V, DS3231), Actuators (MOSFET, LEDs)
+   │
+   ├── Services ──────────────── Settings (NVS), Log (LittleFS), Alarms LED pattern
+   │
+   └── Globals (config.h) ────── pins, limits, defaults, rates, macros
+```
+
+Rules:
+- Control code never includes Arduino or ESP headers. It is tested with PlatformIO `native` and Unity (CLAUDE rule 5, D-07).
+- Adapters implement the interfaces. Control code only sees the interfaces and plain input structs.
+- Only `main.cpp` wires adapters to control.
+
+### 2.2 Interfaces (proposed)
+
+| Interface | Methods | Implemented by |
+|---|---|---|
+| `IClock` | `nowMs()` (millis), `epochSeconds()`, `localTimeValid()` | `millis()`, DS3231 adapter (native: fake) |
+| `ISensor` (temperature) | `readCelsius(out)`, `status()` (OK / BAD / STALE) | DS18B20 adapter |
+| `ISensor` (volts, amps) | `readVolts(out)`, `readAmps(out)` | ADC adapters (native: fake) |
+| `IActuator` | `setCoolerOn(bool)`, `isCoolerOn()` | MOSFET adapter (drives GPIO36, blue LED follows automatically) |
+
+### 2.3 Module list (one library per functional group, per the requirements)
+
+| Library | Contents | Pure? | Phase |
+|---|---|---|---|
+| `Globals` (exists) | pins, limits, defaults, rates, macros, one config header | yes | 1 |
+| `Control` | hysteresis, precedence, state machine, LVC debounce, failure-to-cool, high-temp timer | **yes** | 1 |
+| `Faults` | sensor fault counter, voltage validity, clock fault, alarm set | **yes** | 1 |
+| `AlarmLed` | flash-code pattern generator for the red LED | **yes** | 1 |
+| `Sensors` | DS18B20 (wraps OneWire + DallasTemperature, non-blocking), ACS712 and 12 V ADC readers, DS3231 time. Conversion functions pure. | partly | 1 |
+| `Actuators` | MOSFET output, LED outputs | no | 1 |
+| `Settings` | NVS (`Preferences`) load/save, defaults, range and consistency checks | validation pure | 1 |
+| `Energy` | power × time accumulators, day boundaries, no-control model | **yes** | 3 |
+| `LogStore` | minute accumulator, record encode/decode with CRC, two-file rotation, decimation for graphs | encode/decode pure | 4 |
+| `Web` | AP lifecycle, PIN, pages, JSON/CSV endpoints. Engine copied from matrix clock `AP_Config_Portal` (its contract forbids project globals, so it ports cleanly). | no | 2 |
+| `Scheduler` | cooperative task table on `millis()` | pure | 1 |
+
+Reuse from the matrix clock project:
+- `AP_Config_Portal`: engine, PIN gate, session timeout, DNS captive redirect, staged status.
+- `MatrixClock_Config`: the Preferences pattern and the "clock settings" page (TZ, date, time).
+- `DS18B20_Manager`: the OneWire and DallasTemperature setup. Its blocking `requestTemperatures()` is **not** reused. Conversion is started with `setWaitForConversion(false)` and read 750 ms later.
+- `secrets.h` scheme: `include/secrets.h` is git-ignored. `include/secrets_template.h` is committed with dummy values.
+
+---
+
+## 3. Scheduler and task rates
+
+Cooperative loop. No FreeRTOS tasks (CLAUDE rule 7, D-09). Each task records `lastRunMs` and runs when its period has elapsed. Every task must return quickly. The longest expected blocking call is an NVS or LittleFS write, a few ms.
+
+| Task | Period | Work | Notes |
+|---|---|---|---|
+| Watchdog feed | every pass | feed task WDT | section 6.3 |
+| AP button | 20 ms poll | debounce the flag set by the ISR | ISR only sets a flag |
+| Sensor request | 2 s | start DS18B20 conversion | non-blocking |
+| Sensor read | 800 ms after request | read scratchpad, CRC check, validate | DS18B20 12-bit conversion ≈ 750 ms |
+| ADC sample | 250 ms | 16-sample averages of ACS712 and 12 V | `analogReadMilliVolts`, `ADC_11db` |
+| Clock read | 1 s | DS3231 time, validity | |
+| Control + safety | 1 s | evaluate precedence, drive MOSFET | the only task that changes the cooler |
+| Alarms | 1 s evaluate, 20 ms LED pattern | alarm set, red LED | |
+| Energy integration | 1 s | P × dt | Phase 3 |
+| Minute accumulate | 1 s sample, 60 s close | minute average record | Phase 4 |
+| Log batch flush | 15 min | append 15 records to LittleFS | Phase 4 |
+| Settings save | on change, and with energy totals every 15 min | NVS write | never on the 1 s path |
+| Heartbeat LED | 500 ms toggle | GPIO15 | |
+| AP service | every pass | web server, DNS | Phase 2 |
+| Serial status | 5 s | one line of state | Phase 1 monitoring |
+
+---
+
+## 4. Control logic
+
+### 4.1 Inputs and outputs (pure)
+
+Inputs each second:
+- `tempC` (corrected, see 8.1) and `tempValid`
+- `volts` and `voltsValid`
+- `clockValid`
+- `now` (seconds)
+- settings snapshot: setpoints, hard limits, LVC, mode, manual state
+
+Output: `coolerOn` (bool), plus the alarm set (section 6, 7).
+
+### 4.2 Precedence (first match wins)
+
+| # | Condition | Cooler | Alarm |
+|---|---|---|---|
+| 1 | Boot not finished (settings and sensors not yet read) | OFF | none |
+| 2 | Temperature sensor fault (10 consecutive bad reads) | OFF | Sensor fault |
+| 3 | 12 V reading invalid (outside 6–16 V) | OFF | Voltage sensor fault |
+| 4 | Low-voltage lockout (see 4.3) | OFF | Low voltage |
+| 5 | Temperature below low hard limit (default 1.0 °C) | OFF | Low temperature |
+| 6 | Mode MANUAL | manual state (ON or OFF) | none |
+| 7 | Mode AUTO, hysteresis (4.4) | per hysteresis | none |
+
+Overlays that do not change the cooler:
+- High temperature (above high hard limit for 30 min): alarm only.
+- Failure to cool (ON for 60 min without a 0.5 °C fall): alarm only **(proposed, pending Q7)**.
+- Clock fault: alarm only, because time affects logging and not control.
+
+Manual mode does not override rows 1–5. A manual ON request cannot run the cooler below the low hard limit or during low voltage.
+
+### 4.3 Low-voltage lockout with debounce
+
+- Trip: 12 V below the cut-off (default 11.5 V) for **10 s continuously**. Restore: 12 V at or above the restore value (default 12.5 V) for 10 s.
+- Reason for the debounce: the measured inrush dip reached 11.25–11.37 V at the moment the TEC switched on (bring-up data). Without debounce, every start would trip the lockout.
+- Under load the battery read about 12.0–12.2 V while the cooler ran. The 11.5 V cut-off is therefore 0.5 V below normal running voltage. The 12.5 V restore is reached only with the cooler off and the battery charged.
+
+### 4.4 Hysteresis (auto)
+
+- Cooler turns ON when `tempC >= maxSetpoint` (default 5.0 °C).
+- Cooler turns OFF when `tempC <= minSetpoint` (default 3.0 °C).
+- Between the two, the previous state is held.
+- On boot, the state starts OFF. It turns ON only when `tempC >= maxSetpoint`.
+- No minimum off-time is needed (no compressor). TEC cycling rate is limited by the 2 °C band.
+
+### 4.5 Failure-to-cool and high temperature timers (pure)
+
+- Failure to cool: when the cooler turns ON, record the reference temperature. If `tempC <= reference − 0.5` within 60 min, restart the reference and timer. If 60 min pass without that fall, raise the alarm. The alarm clears when a 0.5 °C fall occurs or the cooler turns OFF.
+- High temperature: timer starts when `tempC > highHardLimit`. It runs continuously while above the limit. Alarm at 30 min. Clears when the temperature drops to or below the limit.
+
+---
+
+## 5. Sensor validity and fault detection
+
+| Sensor | Invalid when | Action |
+|---|---|---|
+| DS18B20 | CRC error, disconnected (−127), power-on value (85), out of range (< −55 or > 125 °C), or no read for 10 s | Count consecutive bad reads. At 10: sensor fault. Any valid read clears the count and the fault. |
+| 12 V divider | Outside 6–16 V | Voltage sensor fault. Cooler OFF (row 3). |
+| ACS712 | Not used for control. Current outside −1 to 7 A is logged as invalid. | Logged only. No alarm. |
+| DS3231 | I2C NACK or time before 2024-01-01 | Clock fault alarm. Logging writes records flagged "clock invalid". |
+
+**Stuck sensor (deliberate omission).** No separate stuck-value detector. A stuck reading would show as failure to cool or as a temperature that never moves. The cooler cycles inside a 2 °C band, so a stuck-value rule has a high false-alarm risk. Failure to cool covers the realistic case. To review in the risk review.
+
+---
+
+## 6. Safety
+
+### 6.1 Fail-safe state
+
+Any sensor fault, low-voltage lockout, or low hard limit forces OFF and raises an alarm (A7, section 12). The cooler stays OFF until the condition clears, after which normal precedence applies.
+
+### 6.2 Boot and power-loss behaviour
+
+Boot order:
+1. MOSFET pin driven LOW as the first action in `setup()`. The pull-down already holds it OFF (section 1).
+2. Hardware watchdog started (6.3).
+3. Settings loaded from NVS. Defaults applied on first boot, and any invalid stored value is replaced by its default. Each replacement sets a boot warning shown in the Alarms set.
+4. Time read from DS3231.
+5. Log file tail checked (CRC) and the last complete batch found.
+6. Energy totals loaded (Phase 3).
+7. Mode and manual state resumed (A2, D-19). The cooler still follows precedence, so AUTO starts OFF and MANUAL ON does not run through a low-voltage lockout.
+
+Power loss: the cooler is OFF while unpowered. Up to 15 minutes of unflushed minute records are lost (see 9.4). Settings, mode, manual state and time zone are already in NVS.
+
+### 6.3 Watchdog
+
+- Task watchdog timer, 10 s timeout, fed every scheduler pass. Typical pass is well under 50 ms.
+- Expiry resets the MCU. Default-off hardware (section 1) keeps the cooler OFF during the reset.
+- The reset reason is printed on serial at boot and written to the log as an event. It is **not** an alarm, because it clears on its own.
+- API names differ between Arduino-ESP32 2.x and 3.x. To be checked at build.
+
+### 6.4 Brownout
+
+ESP32-S2 brownout detector is on by default. A dip of the 5 V rail resets the MCU. Default-off hardware keeps the cooler OFF. Bench test with a supply dip is in the test plan.
+
+### 6.5 Current limit
+
+The fuse is 5 A, upstream of the buck converter. The measured TEC peak was 4.15 A (replacement sensor, bring-up data). That is 83% of the fuse rating before tolerance and inrush. To be reviewed in the risk review.
+
+---
+
+## 7. Alarm flash table (red LED, GPIO21) (proposed, pending Q8)
+
+Each alarm has a code: a count of short blinks, then a pause. Pattern: blink 250 ms on / 250 ms off, count blinks, then a 2 s pause. Multiple active alarms are shown in priority order, one code after another, in one repeating cycle. No alarms: LED off.
+
+| Priority | Blinks | Alarm | Clears when | Cooler |
+|---|---|---|---|---|
+| 1 | 1 | Temperature sensor fault | a valid read | OFF |
+| 2 | 2 | Low voltage (lockout) | 12 V ≥ restore value for 10 s | OFF |
+| 3 | 3 | Low temperature (below low hard limit) | temperature above low hard limit | OFF |
+| 4 | 4 | High temperature (above high hard limit for 30 min) | temperature at or below high hard limit | ON per control |
+| 5 | 5 | Failure to cool (60 min ON, no 0.5 °C fall) | 0.5 °C fall or cooler OFF | ON per control |
+| 6 | 6 | Clock fault | valid DS3231 time | per control |
+| 7 | 7 | Voltage sensor fault (12 V invalid) | valid 12 V reading | OFF |
+| — | — | Boot warning (defaults applied, NVS error) | on next valid settings save | per control |
+
+Alarms clear automatically (section 8 requirement). The LED is driven by the pure pattern generator, so the code table can be unit tested.
+
+---
+
+## 8. Settings
+
+### 8.1 Persisted settings (NVS via `Preferences`)
+
+Seven items. The temperature offset is new (see 8.2).
+
+| Key | Default | Range / rule | Phase |
+|---|---|---|---|
+| `minSet` | 3.0 °C | ≥ low hard + 1.0; ≤ maxSet − 1.0 (minimum band 1.0 °C, A21) | 2 |
+| `maxSet` | 5.0 °C | ≤ high hard − 1.0; ≥ minSet + 1.0 | 2 |
+| `lowHard` | 1.0 °C | fixed range 0–5 °C; must be < minSet | 2 |
+| `highHard` | 6.0 °C | fixed range 3–10 °C; must be > maxSet | 2 |
+| `lvcCut` | 11.5 V | 10.0–13.0 V | 1 (serial), 2 (page) |
+| `lvcRestore` | 12.5 V | ≥ lvcCut + 0.5 V | 1 (serial), 2 (page) |
+| `mode` | AUTO | AUTO or MANUAL | 1 (serial), 2 (page) |
+| `manualOn` | OFF | ON or OFF | 1 (serial), 2 (page) |
+| `tzIndex` | Eastern (matching matrix clock index 1) | TZ table from matrix clock | 2 (page) |
+| `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, 0.1 steps | 2 (page) **(pending Q3)** |
+
+Validation runs on load and on every save. Any violation is rejected on save, and on load the item falls back to its default with a boot warning.
+
+Energy totals are stored separately in NVS with the 15-minute flush (Phase 3, pending Q5).
+
+### 8.2 Temperature offset (new, from requirements section 11)
+
+Section 11 asks for a calibration offset. Proposed: applied to the reading once, so control and display both use the corrected value. Raw and corrected readings are both logged. **(pending Q3)**
+
+### 8.3 Factory reset
+
+Requirement: reset to AUTO with default max and min, via the captive portal, with confirmation. The scope of "reset" is not stated. **(pending Q4)**
+
+### 8.4 Phase 1 interface for settings
+
+Phase 1 has no web UI, but the requirement is "adjustable settings persist after power down." Proposed: a serial command line (`get`, `set <key> <value>`, `save`, `defaults`) in Phase 1. Phase 2 replaces it with the web pages. This is what lets Phase 1 prove persistence on the bench.
+
+---
+
+## 9. Data logging (Phase 4)
+
+### 9.1 What is logged
+
+Minute averages, one record per minute, five channels (requirement section 14):
+- temperature (corrected)
+- 12 V voltage
+- load current
+- power (V × I)
+- cooling state (ON/OFF, fraction of the minute that was ON, stored as a flag)
+
+Each minute record also stores flags: clock invalid, sensor fault, voltage fault, and "record incomplete" (power applied mid-minute).
+
+### 9.2 Storage: flash, not RAM (corrects A9)
+
+The earlier estimate kept 48 h in RAM (about 29 KB). This design stores the log in flash instead. RAM holds only the current minute and one 15-minute batch, under 1 KB. Reason: the board has 320 KB RAM, but flash survives a reset and the RAM figure leaves no margin for the web server.
+
+Storage: LittleFS partition, two files used alternately, each covering 24 hours:
+- File A and file B. Writes go to the current file. When the current file reaches 24 h (1440 minutes), the other file is erased and becomes the new current file.
+- The retained window is therefore between 24 h and 48 h.
+- The two files together use about 28 KB at most. The partition is sized in the build step (about 256 KB).
+
+### 9.3 Record format (version 1)
+
+Batch (appended every 15 minutes):
+
+| Field | Bytes | Notes |
+|---|---|---|
+| magic `'C','L'` | 2 | |
+| version | 1 | 1 |
+| channel count | 1 | 5 in version 1. A sixth channel (ambient sensor) adds a version 2 with count 6 (D-20). |
+| first minute epoch (UTC, uint32) | 4 | |
+| sample count | 1 | 1–15 |
+| samples × N | 9 each | flags (1), temp int16 0.01 °C (2), volts uint16 mV (2), current int16 mA (2), power uint16 0.1 W (2) |
+| CRC16 | 2 | over all bytes of the batch |
+
+Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
+
+### 9.4 Power loss
+
+- Each batch is a single append with its own CRC. On boot, the last batch with a bad CRC is ignored, and the file is cut back to the last good batch.
+- At most one unflushed batch (up to 15 minutes) is lost on total power loss. This is accepted in D-15.
+- LittleFS handles wear leveling. At 96 appends per day this is far below flash endurance (not verified here, to check in the risk review).
+
+### 9.5 Graph and CSV (Phase 4)
+
+- Graph page: one quantity at a time (temperature, 12 V, current, power). Fixed vertical axes as in requirements section 5. Horizontal axis is time. Display points are 5-minute averages, decimated from the minute records.
+- Plotting: hand-written canvas, drawn in the browser from a JSON array of points. No CDN (no internet on the captive portal).
+- Summary: on-time percentage, cycles per day (OFF to ON transitions), min and max temperature over the window.
+- CSV: streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
+
+---
+
+## 10. Energy (Phase 3)
+
+- Actual energy: accumulate `P × dt` each second in Wh, in pure `Energy` code.
+- Days: today and yesterday are local calendar days, using the time zone setting.
+- Theoretical no-control energy: **(proposed, pending Q6)** the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power.
+- Resets: today, yesterday, continuous. Each with confirmation. A reset clears both the actual and the theoretical totals for that period (requirements section 14).
+- Persistence: with the 15-minute flush **(pending Q5)**.
+
+---
+
+## 11. Web and captive portal (Phase 2)
+
+### 11.1 Access point
+
+- Starts when the AP button is pressed (interrupt sets a flag, debounced in the loop). Yellow LED on while open.
+- Stays open for 30 s waiting for the first client (requirement section 14). If no client connects, the AP closes and the LED goes off.
+- Once a client connects, the AP stays open while in use. It closes after 5 minutes of inactivity, as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). **(pending Q1)**
+- Login: the matrix clock shows a random 4-digit PIN on its LED display. This device has no display, so a random PIN could not be shown. **(pending Q2)** Proposed: a fixed PIN and a WPA2 AP passphrase, both stored in the git-ignored `secrets.h`. The committed `secrets_template.h` has dummy values.
+- Session expiry closes the AP, as in the reference project.
+
+### 11.2 Pages
+
+| Page | Phase | Content |
+|---|---|---|
+| Login | 2 | PIN entry |
+| Main | 2 | live temperature, 12 V, current, power, cooling state, mode, alarm list (all active, in priority order); links to pages below; exit and reboot (with confirmation) |
+| Temperature settings | 2 | min and max setpoints, hard limits, LVC cut-off and restore, mode, manual ON/OFF, temperature offset; save with validation; exit to main |
+| Clock settings | 2 | time zone, date, time (copied from the matrix clock page) |
+| Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
+| Graph | 4 | section 9.5 |
+| Log download | 4 | CSV |
+| Factory reset | 2 | with confirmation **(pending Q4)** |
+
+Pages are generated from fixed buffers. The portal does not build large Strings.
+
+---
+
+## 12. Open questions for approval
+
+Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
+
+| Q | Topic | Question |
+|---|---|---|
+| Q1 | AP timeout | After the first client connects, close the AP after 5 min of inactivity (as the matrix clock does), or keep it open until the user exits? [5 min inactivity] |
+| Q2 | AP login | No display for a PIN. Use a fixed 4-digit PIN plus a WPA2 passphrase, both in `secrets.h`? Or open AP with the fixed PIN only? [WPA2 + fixed PIN] |
+| Q3 | Temperature offset | Add a temperature offset setting (±3.0 °C) applied to control and display, stored in NVS? [yes, applied once to the reading] |
+| Q4 | Factory reset scope | Which settings reset? [control settings only: min and max setpoints, mode AUTO, manual OFF. Keep hard limits, LVC, offset and time zone.] |
+| Q5 | Energy totals | Should today, yesterday and continuous totals survive power loss? [yes, saved every 15 min, up to 15 min lost] |
+| Q6 | No-control energy | Define "theoretical energy if there was no temperature control" as mean ON power × elapsed time? [yes] |
+| Q7 | Failure to cool | On a failure-to-cool alarm, force the cooler OFF, or only alarm and keep controlling? [alarm only] |
+| Q8 | Alarm codes | Accept the flash table in section 7, including code 7 for an invalid 12 V reading? [accept] |
+
+Decisions already taken and not asked again: hysteresis band and defaults (D-03, D-13), hard limit defaults and adjustability (D-12), LVC 11.5/12.5 (D-14), log in flash with batch writes (D-15), 10 sensor failures (D-16), 60 min failure to cool (D-17), heartbeat LED (D-18), Phase 4 scope (D-20).
+
+---
+
+## 13. Phase plan with acceptance
+
+| Phase | Delivers | Acceptance (summary; full tests in the test plan) |
+|---|---|---|
+| 1 | Control, precedence, LVC with debounce, hard limits, sensor fault, alarm LED, settings in NVS with serial access, watchdog, heartbeat, serial status | Native tests pass. Bench: hysteresis cycle, forced OFF on each fault, settings survive power cut, watchdog reset leaves cooler OFF |
+| 2 | AP, PIN, main, temperature, clock and factory-reset pages, exit and reboot | Phone reaches the portal. Settings change and persist. AP timeout behaviour matches 11.1 |
+| 3 | Energy and energy page, resets | Native tests on integration and day boundaries. Bench: totals against meter |
+| 4 | Minute log, graphs, summary, CSV | 24 h soak. Record count and CRCs correct. Power cut mid-batch keeps earlier batches |
+
+Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h at 25 °C ambient with 10 door openings) is run after Phase 2, when the cooler is in its enclosure.
+
+---
+
+## 14. Memory and flash budget
+
+- Flash: 4 MB. Phase 1–4 needs one app slot, NVS (about 20 KB), and a LittleFS log partition (about 256 KB). Much of the remaining space is unused.
+- OTA (requirements section 9, "nice to have"): feasible on 4 MB. Two app slots of about 1.7 MB each, plus OTA data (8 KB), NVS (20 KB) and a 256 KB log partition, come to about 3.7 MB. Answer: yes, possible, and the log does not need RAM. Not in Phases 1–4.
+- RAM: the log needs under 1 KB at any time. Web pages are generated from fixed buffers.
+
+---
+
+## 15. Known risks for the Phase 3 risk review
+
+1. LVC inrush dip (measured 11.25–11.37 V at switch-on). Mitigated by the 10 s debounce (4.3). Test with a logged start.
+2. Fuse margin: 5 A fuse, 4.15 A peak measured. Check inrush and tolerance.
+3. IRLZ44N gate at 3.3 V. Rds(on) at this drive is above the 4 V-rated value. Check the datasheet curve and dissipation at 4 A.
+4. Gate network: 150 Ω series and 10 kΩ pull-down. Check switching edge and default-off behaviour.
+5. LM2596 at 3 A rated output with the ESP32, sensors and LEDs. User reports it is fine. Measure with the cooler running.
+6. Flash wear and power-loss during a batch write (9.4).
+7. ACS712 zero (about 2525 mV, not 2500 mV) and gain are provisional. A second current point is needed before the current reading is trusted. Calibration is listed as an open item in requirements section 4.
+8. Watchdog API differences across Arduino-ESP32 versions (6.3).
+9. Failure-to-cool response (Q7) and no stuck-sensor detector (section 5).
+
+---
+
+## 16. Next steps
+
+1. Answer Q1–Q8 (section 12). Claude records the answers in [requirements.md](./requirements.md) and [decisions.md](./decisions.md).
+2. Approve this design. Then write the risk review and test plan.
+3. Start Phase 1 firmware only after both are approved.
