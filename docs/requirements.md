@@ -69,10 +69,11 @@ Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 
 | A22 | Low-voltage trip and restore need 10 s of continuous condition (debounce). | Bring-up logged 11.25–11.37 V at switch-on. Without debounce every start would trip the lockout. |
 | A23 | Alarm LED: flash table in design section 7 (code = count of blinks, priority order, cycled). Confirmed Q8. | Section 8 asks Claude to establish the table. |
 | A24 | Failure to cool raises an alarm only. The cooler keeps running under normal control. Confirmed Q7. | Section 12 fail-safe is for faults. A failure to cool is not a sensor or voltage fault. |
+| A25 | Web main page shows the active alarm list in LED priority order, or "No Alarm" when clear. The page refreshes every 2 s by polling. (Proposed, pending approval.) | User requirement: the web display must show the alarm list. Design section 11.3. |
 
 ## 4. Open items (for design)
 
-- Design approval (design.md section 16). Q1–Q8 answered; see A16–A24.
+- Design approval (design.md section 16). Q1–Q8 answered; see A16–A25. A25 (alarm list on web page) awaits approval.
 
 - Watchdog: task watchdog, 10 s, fed every pass (design section 6.3). Approved with the design.
 - OTA: feasible on 4 MB flash, with a log that needs no RAM (design section 14). Not in Phases 1–4.

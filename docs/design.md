@@ -358,7 +358,7 @@ Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
 | Page | Phase | Content |
 |---|---|---|
 | Login | 2 | PIN entry |
-| Main | 2 | live temperature, 12 V, current, power, cooling state, mode, alarm list (all active, in priority order); links to pages below; exit and reboot (with confirmation) |
+| Main | 2 | live temperature, 12 V, current, power, cooling state, mode, **alarm list** (section 11.3); links to pages below; exit and reboot (with confirmation) |
 | Temperature settings | 2 | min and max setpoints, hard limits, LVC cut-off and restore, mode, manual ON/OFF, temperature offset; save with validation; exit to main |
 | Clock settings | 2 | time zone, date, time (copied from the matrix clock page) |
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
@@ -367,6 +367,15 @@ Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
 | Factory reset | 2 | with confirmation, all settings (8.3) |
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
+
+### 11.3 Alarm list on the main page (proposed, pending approval)
+
+- The list shows every active alarm, one line each, in the same priority order as the red LED code cycle (section 7). It includes the boot warnings from section 4.
+- Each line shows the alarm name and its blink code, for example "1 · Temperature sensor fault".
+- With no active alarms, the list shows the single line **"No Alarm"**.
+- The list is built from the same alarm set that drives the LED, so the page and the LED cannot disagree.
+- Refresh: the main page polls a small JSON status endpoint every 2 s while open. Live values and the alarm list both come from that endpoint. The endpoint is rebuilt from fixed buffers, like the pages.
+- The alarm list is read-only. Clearing happens by the alarm conditions clearing (section 7), not from the page.
 
 ---
 
@@ -394,7 +403,7 @@ Decisions already taken and not asked again: hysteresis band and defaults (D-03,
 | Phase | Delivers | Acceptance (summary; full tests in the test plan) |
 |---|---|---|
 | 1 | Control, precedence, LVC with debounce, hard limits, sensor fault, alarm LED, settings in NVS with serial access, watchdog, heartbeat, serial status | Native tests pass. Bench: hysteresis cycle, forced OFF on each fault, settings survive power cut, watchdog reset leaves cooler OFF |
-| 2 | AP, PIN, main, temperature, clock and factory-reset pages, exit and reboot | Phone reaches the portal. Settings change and persist. AP timeout behaviour matches 11.1 |
+| 2 | AP, PIN, main, temperature, clock and factory-reset pages, exit and reboot | Phone reaches the portal. Settings change and persist. AP timeout behaviour matches 11.1. Main page shows "No Alarm" when clear, and lists each active alarm in LED priority order (11.3). Forcing an alarm (for example, unplugging the sensor) shows it on the page within 2 s and on the LED |
 | 3 | Energy and energy page, resets | Native tests on integration and day boundaries. Bench: totals against meter |
 | 4 | Minute log, graphs, summary, CSV | 24 h soak. Record count and CRCs correct. Power cut mid-batch keeps earlier batches |
 
