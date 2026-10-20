@@ -2,7 +2,7 @@
 
 Source: `requirements-input.md` (the user's original input). This file records interview answers, conflicts resolved, and assumptions. Each assumption has a one-line rationale.
 
-Status: interview batch 1 answered and recorded. Batch 2 is pending. No design approved yet.
+Status: interview batches 1 and 2 answered and recorded. Design (`docs/design.md`) not yet written or approved.
 
 ## 1. Interview answers (batch 1)
 
@@ -16,6 +16,20 @@ Status: interview batch 1 answered and recorded. Batch 2 is pending. No design a
 | Blue cooling LED | Hardware indicator on the MOSFET drain side. Lit whenever the MOSFET conducts. No GPIO. |
 | Built-in LED (GPIO 15) | Repurpose. Role not yet chosen (open). |
 | 48 h data logging | Feasibility to be checked in risk review. Power-loss behaviour is open (see section 4). |
+
+## 1b. Interview answers (batch 2)
+
+| Topic | Decision |
+|---|---|
+| Hard limits 1.0 °C and 6.0 °C | Adjustable, not hard-coded. Stored in flash. Defaults applied on first startup. |
+| Lowest min setpoint | 1.0 °C above the low hard limit (default 2.0 °C). |
+| Highest max setpoint | 1.0 °C below the high hard limit (default 5.0 °C). |
+| Low-voltage restore threshold | 12.5 V. Cut-off stays at 11.5 V. |
+| Settings that survive power loss | Min and max setpoints, safety limits, low-voltage cut-off, auto/manual mode, manual ON/OFF state, time zone. |
+| 48 h log on total power loss | Keep. Stored in flash and written in batches to limit wear. |
+| DS18B20 sensor fault | 10 consecutive failed or invalid reads. Then alarm and cooler forced OFF. |
+| Failure-to-cool alarm | 60 minutes of cooler ON without a 0.5 °C fall in temperature. |
+| Built-in LED (GPIO 15) | Heartbeat: blinks while the firmware runs. |
 
 ## 2. Conflicts resolved
 
@@ -31,7 +45,7 @@ Status: interview batch 1 answered and recorded. Batch 2 is pending. No design a
 
 | # | Assumption | Rationale |
 |---|---|---|
-| A1 | Settings persist in flash: min/max setpoints, safety limits, low-voltage cut-off, auto/manual mode, manual on/off state, time zone. | CLAUDE.md rule 13 and section 14 Phase 1 require persistence. Section 11 list is blank. Confirm in batch 2. |
+| A1 | Settings persist in flash: min/max setpoints, safety limits, low-voltage cut-off and restore, auto/manual mode, manual on/off state, time zone. | CLAUDE.md rule 13 and section 14 Phase 1 require persistence. Confirmed in batch 2. |
 | A2 | After power is restored, resume the last mode and manual state. | Section 6 and section 10 require resume after power loss. |
 | A3 | Captive-portal AP is the only network. Password from the Secrets.h scheme. No NTP, MQTT or internet. | Sections 1, 9 and 14 (out of scope). |
 | A4 | DS3231 is the time source. Time is set through the AP. | Section 8 and section 9. |
@@ -39,23 +53,17 @@ Status: interview batch 1 answered and recorded. Batch 2 is pending. No design a
 | A6 | 12 V divider ratio 11:1 (100k/10k). The reading is about 1.5% low against the meter. | Measured in bring-up. Calibrate later with the ADC. |
 | A7 | Any sensor fault, low-voltage trip, or hard-limit trip forces cooler OFF and raises an alarm. | Section 12 fail-safe state: "control OFF, ALARM". |
 | A8 | Control is on/off hysteresis only. No PWM, no auto-tuning, no schedules, no compressor minimum off-time. | Sections 5 and 10. No compressor. |
-| A9 | Logging uses one-minute averages: 2,880 samples per channel for 48 h, 5 channels. At 2 bytes each that is about 29 KB, which fits in RAM. | Arithmetic from section 9. Storage method is decided in batch 2. |
+| A9 | Logging uses one-minute averages: 2,880 samples per channel for 48 h, 5 channels. At 2 bytes each that is about 29 KB, which fits in RAM. | Arithmetic from section 9. Kept in flash, written in batches (batch 2). Flash wear to be checked in the risk review. |
 | A10 | Hardware watchdog enabled. The MOSFET pin is driven LOW first in setup, before anything else. | CLAUDE.md rule 6. Section 12 asks Claude to recommend. |
 | A11 | Non-blocking cooperative scheduler using `millis()`. No FreeRTOS tasks. | CLAUDE.md rules 7 and 8. |
 | A12 | LM2596 buck (12 V to 5 V) powers the ESP32-S2 mini and sensors. TEC and fan run directly from 12 V through the MOSFET. 5 A fuse upstream of the buck. | Section 6 and section 12. Peak TEC current about 4 A needs checking against the fuse rating in the risk review. |
-| A13 | Setpoint limits are not yet defined. Defaults 3.0 and 5.0 °C apply. | Section 3 leaves the range blank. Open in batch 2. |
+| A13 | Setpoint bounds: min setpoint ≥ low hard limit + 1.0 °C; max setpoint ≤ high hard limit − 1.0 °C. Hard limits validated so low < min < max < high. | User answer, batch 2. Keeps the control band inside the hard limits. |
 | A14 | Heating is not controlled. The slide switch stays in COOL. | Section 2. |
+| A15 | Built-in LED shows a heartbeat while the firmware runs. | Batch 2 answer. Gives a visible sign of a live loop. |
+## 4. Open items (for design)
 
-## 4. Open items (batch 2 and later)
-
-- Adjustable setpoint range (min and max limits for the settings).
-- Low-voltage restore threshold (to avoid cycling near the cut-off).
-- Exact list of settings that persist (confirm A1).
-- Sensor-fault rule: how many consecutive failed DS18B20 reads count as a fault.
-- Failure-to-cool rule: how long the cooler may run without the temperature falling before a "failure to maintain" alarm.
-- 48 h log on power loss: reset, or keep in flash.
-- Role of the built-in LED (GPIO 15).
-- Alarm flash table for the single red LED (Claude proposes in design).
+- Alarm flash table for the single red LED, and alarm priority when several alarms are active (Claude proposes in design).
 - Watchdog approach (Claude proposes in design).
 - OTA: nice to have. Depends on flash size of the S2 mini and log storage. To be checked.
 - Phase 4 graphs: scope to be set in design (only the minimum useful views).
+- Calibration: ACS712 zero and gain (second load point), and the 12 V divider reading (1.5% low). Done after hardware is in the enclosure.

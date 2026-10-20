@@ -15,3 +15,11 @@ Format: decision, alternatives considered, reason.
 | D-09 | 2026-10 | No FreeRTOS tasks. Cooperative scheduler on `millis()`. | FreeRTOS tasks | CLAUDE.md rule 7. |
 | D-10 | 2026-10 | Settings stored in flash so they survive power loss | RAM only | Section 14 Phase 1 and CLAUDE.md rule 13. |
 | D-11 | 2026-10 | Heating never used. Slide switch stays in COOL. | Heat mode | Section 2. |
+| D-12 | 2026-10 | Hard limits (1.0 °C, 6.0 °C) adjustable, stored in flash, defaults on first startup | Hard-coded in Globals | User decision. Lets the user change safety limits without reflashing. |
+| D-13 | 2026-10 | Min setpoint ≥ low hard + 1.0 °C; max setpoint ≤ high hard − 1.0 °C | Free range | User decision. Keeps the control band inside the hard limits. |
+| D-14 | 2026-10 | Low-voltage cut-off 11.5 V, restore at 12.5 V | Single threshold | Gap avoids rapid cycling when the battery sags under load. |
+| D-15 | 2026-10 | 48 h log kept in flash, written in batches | RAM only, reset on power loss | User decision. Batch writes limit flash wear. |
+| D-16 | 2026-10 | Sensor fault after 10 consecutive failed or invalid DS18B20 reads | 3 reads | User decision. Avoids false alarms from single bad reads. |
+| D-17 | 2026-10 | Failure-to-cool alarm after 60 min of cooler ON without a 0.5 °C fall | 30 or 90 min | User decision. |
+| D-18 | 2026-10 | Built-in LED (GPIO 15) shows a heartbeat | Mirror cooling state, off | User decision. |
+| D-19 | 2026-10 | Six settings survive power loss (setpoints, safety limits, LVC, mode, manual state, time zone) | Subset | User decision. Matches section 10 resume requirement. |
