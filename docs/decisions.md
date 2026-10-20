@@ -23,3 +23,4 @@ Format: decision, alternatives considered, reason.
 | D-17 | 2026-10 | Failure-to-cool alarm after 60 min of cooler ON without a 0.5 °C fall | 30 or 90 min | User decision. |
 | D-18 | 2026-10 | Built-in LED (GPIO 15) shows a heartbeat | Mirror cooling state, off | User decision. |
 | D-19 | 2026-10 | Six settings survive power loss (setpoints, safety limits, LVC, mode, manual state, time zone) | Subset | User decision. Matches section 10 resume requirement. |
+| D-20 | 2026-10 | Phase 4 narrowed: graphs of temperature, 12 V, current, power at 5-min resolution, duty-cycle summary, CSV export. Ambient sensor deferred. | Full Phase 4 as written; summary and CSV only | User decision. Minute data still stored. Hand-written canvas plot because no internet for a chart library. |

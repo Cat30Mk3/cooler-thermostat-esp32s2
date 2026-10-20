@@ -67,3 +67,15 @@ Status: interview batches 1 and 2 answered and recorded. Design (`docs/design.md
 - OTA: nice to have. Depends on flash size of the S2 mini and log storage. To be checked.
 - Phase 4 graphs: scope to be set in design (only the minimum useful views).
 - Calibration: ACS712 zero and gain (second load point), and the 12 V divider reading (1.5% low). Done after hardware is in the enclosure.
+
+## 5. Phase 4 scope (decided)
+
+Option B: narrowed graphs, summary and CSV.
+- Logged: minute averages of temperature, 12 V, current, power and cooling state, for 48 h, in flash, batch-written every 15 minutes.
+- Graph page: one quantity at a time from temperature, 12 V voltage, current and power. Fixed vertical axes (temperature 0–10 °C with the 1 °C and 6 °C limits marked; 12 V 10.5–14.5 V; current 0–5 A; power 0–70 W). 5-minute display resolution. Plotted with a small hand-written canvas plot, since the captive portal has no internet for a chart library.
+- Summary: duty cycle (on-time %), cycles per day, min and max temperature. Cooling state is used here, not graphed.
+- CSV download of the minute log.
+- Deferred: second DS18B20 for ambient temperature (hardware change). The log record format should leave room for a sixth channel.
+- Not in scope: overlay of voltage on temperature.
+- Requirement conflict resolved: Phase 4 is marked nice-to-have (section 14), but section 15 lists "monitor state of datalogging with graphics" as an acceptance criterion. Resolved by keeping the graph page in this narrowed form.
+
