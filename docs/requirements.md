@@ -2,7 +2,7 @@
 
 Source: `requirements-input.md` (the user's original input). This file records interview answers, conflicts resolved, and assumptions. Each assumption has a one-line rationale.
 
-Status: interview batches 1 and 2 answered and recorded. Phase 4 scope decided. Design drafted in `docs/design.md`, awaiting answers to Q1–Q8 and approval. No firmware yet.
+Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 3 (Q1–Q8) answered. Design in `docs/design.md`, awaiting approval. No firmware yet.
 
 ## 1. Interview answers (batch 1)
 
@@ -60,19 +60,20 @@ Status: interview batches 1 and 2 answered and recorded. Phase 4 scope decided. 
 | A13 | Setpoint bounds: min setpoint ≥ low hard limit + 1.0 °C; max setpoint ≤ high hard limit − 1.0 °C. Hard limits validated so low < min < max < high. | User answer, batch 2. Keeps the control band inside the hard limits. |
 | A14 | Heating is not controlled. The slide switch stays in COOL. | Section 2. |
 | A15 | Built-in LED shows a heartbeat while the firmware runs. | Batch 2 answer. Gives a visible sign of a live loop. |
-| A16 | Temperature offset setting (±3.0 °C, default 0.0) applied once to the reading. Control and display use the corrected value. Raw and corrected values are both logged. **Pending Q3.** | Requirement section 11 asks for "temperature offset setting: yes". Not in batches 1 or 2. |
-| A17 | Factory reset resets control settings only (min and max setpoints, mode AUTO, manual OFF). Hard limits, LVC, offset and time zone are kept. **Pending Q4.** | Section 11 says "reset to Auto mode, default max/min", with confirmation. Scope not stated. |
-| A18 | Energy totals (Phase 3) survive power loss, saved every 15 min. **Pending Q5.** | Phase 3 needs the totals to persist. Persistence not stated. |
-| A19 | "Theoretical energy with no control" = mean measured ON power × elapsed time. **Pending Q6.** | Section 14 Phase 3 asks for it without a definition. |
-| A20 | AP: open 30 s waiting for the first client, then closed. Once a client connects, closes after 5 min inactivity (matrix clock value). Login uses a fixed PIN and a WPA2 passphrase in the git-ignored `secrets.h`. **Pending Q1 and Q2.** | Section 14 Phase 2 gives the 30 s timeout. The matrix clock PIN is random and displayed on its LED, which this device does not have. |
+| A16 | Temperature offset setting (±3.0 °C, default 0.0) applied once to the reading. Control and display use the corrected value. Raw and corrected values are both logged. Confirmed Q3. | Requirement section 11 asks for "temperature offset setting: yes". Not in batches 1 or 2. |
+| A17 | Factory reset restores all settings to firmware defaults: min and max setpoints 3.0 and 5.0 °C, mode AUTO, manual OFF, hard limits 1 and 6 °C, LVC 11.5 and 12.5 V, offset 0.0 °C, time zone default. Energy totals, the log and the DS3231 time are not reset. Requires confirmation. Confirmed Q4. | Section 11 says "reset to Auto mode, default max/min", with confirmation. The user chose all settings. |
+| A18 | Energy totals (Phase 3) survive power loss, saved every 15 min, so up to 15 min can be lost. Confirmed Q5. | Phase 3 needs the totals to persist. |
+| A19 | "Theoretical energy with no control" = mean measured ON power × elapsed time. Confirmed Q6. | Section 14 Phase 3 asks for it without a definition. |
+| A20 | AP: open 30 s waiting for the first client, then closed. Once a client connects, closes after 5 min inactivity (matrix clock value). Login uses a fixed PIN and a WPA2 passphrase in the git-ignored `secrets.h`. Confirmed Q1 and Q2. | Section 14 Phase 2 gives the 30 s timeout. The matrix clock PIN is random and displayed on its LED, which this device does not have. |
 | A21 | Minimum band between min and max setpoints is 1.0 °C. | Not stated. Prevents rapid cycling if the two setpoints are equal. |
 | A22 | Low-voltage trip and restore need 10 s of continuous condition (debounce). | Bring-up logged 11.25–11.37 V at switch-on. Without debounce every start would trip the lockout. |
-| A23 | Alarm LED: flash table in design section 7 (code = count of blinks, priority order, cycled). **Pending Q8.** | Section 8 asks Claude to establish the table. |
-| A24 | Failure to cool raises an alarm only. The cooler keeps running under normal control. **Pending Q7.** | Section 12 fail-safe is for faults. A failure to cool is not a sensor or voltage fault. |
+| A23 | Alarm LED: flash table in design section 7 (code = count of blinks, priority order, cycled). Confirmed Q8. | Section 8 asks Claude to establish the table. |
+| A24 | Failure to cool raises an alarm only. The cooler keeps running under normal control. Confirmed Q7. | Section 12 fail-safe is for faults. A failure to cool is not a sensor or voltage fault. |
 
 ## 4. Open items (for design)
 
-- Answers to design questions Q1–Q8 (design section 12). Each is linked to A16–A24 above.
+- Design approval (design.md section 16). Q1–Q8 answered; see A16–A24.
+
 - Watchdog: task watchdog, 10 s, fed every pass (design section 6.3). Approved with the design.
 - OTA: feasible on 4 MB flash, with a log that needs no RAM (design section 14). Not in Phases 1–4.
 - Calibration: ACS712 zero and gain (second load point), and the 12 V divider reading (1.5% low). Done after hardware is in the enclosure.

@@ -3,7 +3,7 @@
 Status: **draft for approval.** No firmware is written until this document is approved (CLAUDE.md phase order).
 Inputs: [requirements.md](./requirements.md), [decisions.md](./decisions.md), [requirements-input.md](./requirements-input.md).
 
-Items marked **(proposed)** are Claude's recommendations. Items marked **(pending Q#)** need your answer in the approval batch (section 12).
+Items marked **(proposed)** are Claude's recommendations. Questions Q1–Q8 (section 12) are answered and recorded in requirements.md and decisions.md (D-33, D-34 and the D-24 to D-32 updates).
 
 ---
 
@@ -258,7 +258,7 @@ Seven items. The temperature offset is new (see 8.2).
 | `mode` | AUTO | AUTO or MANUAL | 1 (serial), 2 (page) |
 | `manualOn` | OFF | ON or OFF | 1 (serial), 2 (page) |
 | `tzIndex` | Eastern (matching matrix clock index 1) | TZ table from matrix clock | 2 (page) |
-| `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, 0.1 steps | 2 (page) **(pending Q3)** |
+| `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, 0.1 steps | 2 (page) |
 
 Validation runs on load and on every save. Any violation is rejected on save, and on load the item falls back to its default with a boot warning.
 
@@ -266,11 +266,13 @@ Energy totals are stored separately in NVS with the 15-minute flush (Phase 3, pe
 
 ### 8.2 Temperature offset (new, from requirements section 11)
 
-Section 11 asks for a calibration offset. Proposed: applied to the reading once, so control and display both use the corrected value. Raw and corrected readings are both logged. **(pending Q3)**
+Section 11 asks for a calibration offset. Proposed: applied to the reading once, so control and display both use the corrected value. Raw and corrected readings are both logged. Decided (Q3): applied to control and display.
 
 ### 8.3 Factory reset
 
-Requirement: reset to AUTO with default max and min, via the captive portal, with confirmation. The scope of "reset" is not stated. **(pending Q4)**
+Requirement: reset to AUTO with default max and min, via the captive portal, with confirmation.
+
+Decided (Q4): all settings return to firmware defaults. This includes hard limits (1 °C and 6 °C), LVC cut-off and restore (11.5 V and 12.5 V), temperature offset (0.0 °C) and time zone. The confirmation step must state this. The reset does not clear the energy totals or the 48 h log, and does not change the DS3231 clock time. The reset restores defaults in one NVS write, and reboots.
 
 ### 8.4 Phase 1 interface for settings
 
@@ -337,7 +339,7 @@ Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
 - Days: today and yesterday are local calendar days, using the time zone setting.
 - Theoretical no-control energy: **(proposed, pending Q6)** the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power.
 - Resets: today, yesterday, continuous. Each with confirmation. A reset clears both the actual and the theoretical totals for that period (requirements section 14).
-- Persistence: with the 15-minute flush **(pending Q5)**.
+- Persistence: with the 15-minute flush (decided, Q5).
 
 ---
 
@@ -347,8 +349,8 @@ Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
 
 - Starts when the AP button is pressed (interrupt sets a flag, debounced in the loop). Yellow LED on while open.
 - Stays open for 30 s waiting for the first client (requirement section 14). If no client connects, the AP closes and the LED goes off.
-- Once a client connects, the AP stays open while in use. It closes after 5 minutes of inactivity, as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). **(pending Q1)**
-- Login: the matrix clock shows a random 4-digit PIN on its LED display. This device has no display, so a random PIN could not be shown. **(pending Q2)** Proposed: a fixed PIN and a WPA2 AP passphrase, both stored in the git-ignored `secrets.h`. The committed `secrets_template.h` has dummy values.
+- Once a client connects, the AP stays open while in use. It closes after 5 minutes of inactivity, as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). Decided (Q1).
+- Login: the matrix clock shows a random 4-digit PIN on its LED display. This device has no display, so a random PIN could not be shown. **(pending Q2)** Proposed: a fixed PIN and a WPA2 AP passphrase, both stored in the git-ignored `secrets.h`. The committed `secrets_template.h` has dummy values. Decided (Q2): WPA2 plus fixed PIN.
 - Session expiry closes the AP, as in the reference project.
 
 ### 11.2 Pages
@@ -362,7 +364,7 @@ Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
 | Graph | 4 | section 9.5 |
 | Log download | 4 | CSV |
-| Factory reset | 2 | with confirmation **(pending Q4)** |
+| Factory reset | 2 | with confirmation, all settings (8.3) |
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
@@ -377,7 +379,7 @@ Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
 | Q1 | AP timeout | After the first client connects, close the AP after 5 min of inactivity (as the matrix clock does), or keep it open until the user exits? [5 min inactivity] |
 | Q2 | AP login | No display for a PIN. Use a fixed 4-digit PIN plus a WPA2 passphrase, both in `secrets.h`? Or open AP with the fixed PIN only? [WPA2 + fixed PIN] |
 | Q3 | Temperature offset | Add a temperature offset setting (±3.0 °C) applied to control and display, stored in NVS? [yes, applied once to the reading] |
-| Q4 | Factory reset scope | Which settings reset? [control settings only: min and max setpoints, mode AUTO, manual OFF. Keep hard limits, LVC, offset and time zone.] |
+| Q4 | Factory reset scope | Which settings reset? [answered: all settings, see 8.3] |
 | Q5 | Energy totals | Should today, yesterday and continuous totals survive power loss? [yes, saved every 15 min, up to 15 min lost] |
 | Q6 | No-control energy | Define "theoretical energy if there was no temperature control" as mean ON power × elapsed time? [yes] |
 | Q7 | Failure to cool | On a failure-to-cool alarm, force the cooler OFF, or only alarm and keep controlling? [alarm only] |
@@ -424,6 +426,6 @@ Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h 
 
 ## 16. Next steps
 
-1. Answer Q1–Q8 (section 12). Claude records the answers in [requirements.md](./requirements.md) and [decisions.md](./decisions.md).
+1. Q1–Q8 answered (section 12). Answers recorded in [requirements.md](./requirements.md) and [decisions.md](./decisions.md).
 2. Approve this design. Then write the risk review and test plan.
 3. Start Phase 1 firmware only after both are approved.
