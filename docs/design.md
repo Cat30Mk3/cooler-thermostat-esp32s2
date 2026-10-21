@@ -330,6 +330,7 @@ Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
 - Plotting: hand-written canvas, drawn in the browser from a JSON array of points. No CDN (no internet on the captive portal).
 - Summary: on-time percentage, cycles per day (OFF to ON transitions), min and max temperature over the window.
 - CSV: streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
+- Before a CSV or graph request is served, the pending partial batch is written to flash (D-38). Only a sudden power cut can then lose data.
 
 ---
 
@@ -490,7 +491,7 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 
 ### 16.6 Recovery
 
-- The board's USB port with PlatformIO upload is the last-resort path if an update fails and both slots are unusable. The enclosure must keep the USB connector reachable, or have a documented way to open it. Open question for the user: whether the enclosure keeps the USB connector reachable.
+- The board's USB port with PlatformIO upload is the last-resort path if an update fails and both slots are unusable. The enclosure keeps the USB connector reachable (D-38).
 
 ### 16.7 Version
 
