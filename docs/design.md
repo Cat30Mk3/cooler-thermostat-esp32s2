@@ -438,6 +438,8 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
+Layout gate (user decision): the main page layout and the Phase 4 graph page design are not decided yet. Both need a discussion of the page design before the related phase's coding starts. The main page is a candidate for a status-only page, with Exit and reboot moved to a System page. The JSON status endpoint (11.3) fields are fixed once the layout is agreed.
+
 ### 11.3 Alarm list on the main page (proposed, pending approval)
 
 - The list shows every active alarm, one line each, in the same priority order as the red LED code cycle (section 7). It includes the boot warnings from section 4.
