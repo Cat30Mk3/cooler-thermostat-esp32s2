@@ -2,7 +2,7 @@
 
 Source: `requirements-input.md` (the user's original input). This file records interview answers, conflicts resolved, and assumptions. Each assumption has a one-line rationale.
 
-Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 3 (Q1–Q8) answered. Design in `docs/design.md`, awaiting approval. No firmware yet.
+Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 3 (Q1–Q8) answered. OTA added as required Phase 5 (A26). Design in `docs/design.md`, awaiting approval. No firmware yet.
 
 ## 1. Interview answers (batch 1)
 
@@ -70,13 +70,14 @@ Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 
 | A23 | Alarm LED: flash table in design section 7 (code = count of blinks, priority order, cycled). Confirmed Q8. | Section 8 asks Claude to establish the table. |
 | A24 | Failure to cool raises an alarm only. The cooler keeps running under normal control. Confirmed Q7. | Section 12 fail-safe is for faults. A failure to cool is not a sensor or voltage fault. |
 | A25 | Web main page shows the active alarm list in LED priority order, or "No Alarm" when clear. The page refreshes every 2 s by polling. (Proposed, pending approval.) | User requirement: the web display must show the alarm list. Design section 11.3. |
+| A26 | OTA firmware update is required (Phase 5). Upload over the AP, only while the AP is open and logged in. Two app slots with rollback. Settings, energy and log are kept. Confirmed by user (final review). | User: physical access to reprogram will be difficult after installation. Requirement section 9 said "nice to have"; overridden. Design section 16. |
 
 ## 4. Open items (for design)
 
 - Design approval (design.md section 16). Q1–Q8 answered; see A16–A25. A25 (alarm list on web page) awaits approval.
 
 - Watchdog: task watchdog, 10 s, fed every pass (design section 6.3). Approved with the design.
-- OTA: feasible on 4 MB flash, with a log that needs no RAM (design section 14). Not in Phases 1–4.
+- OTA: required, Phase 5 (A26, design section 16). Partition layout fixed in Phase 1.
 - Calibration: ACS712 zero and gain (second load point), and the 12 V divider reading (1.5% low). Done after hardware is in the enclosure.
 - Risk review items (design section 15): LVC inrush, fuse margin, IRLZ44N at 3.3 V, gate network, LM2596 under load, flash wear, watchdog API.
 

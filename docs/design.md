@@ -406,6 +406,7 @@ Decisions already taken and not asked again: hysteresis band and defaults (D-03,
 | 2 | AP, PIN, main, temperature, clock and factory-reset pages, exit and reboot | Phone reaches the portal. Settings change and persist. AP timeout behaviour matches 11.1. Main page shows "No Alarm" when clear, and lists each active alarm in LED priority order (11.3). Forcing an alarm (for example, unplugging the sensor) shows it on the page within 2 s and on the LED |
 | 3 | Energy and energy page, resets | Native tests on integration and day boundaries. Bench: totals against meter |
 | 4 | Minute log, graphs, summary, CSV | 24 h soak. Record count and CRCs correct. Power cut mid-batch keeps earlier batches |
+| 5 | OTA firmware update over the AP, with rollback (section 16) | Good image updates and keeps settings, energy and log. Wrong or truncated image rejected. Power cut during upload boots the old firmware. Failed health check rolls back on reset |
 
 Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h at 25 °C ambient with 10 door openings) is run after Phase 2, when the cooler is in its enclosure.
 
@@ -414,7 +415,7 @@ Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h 
 ## 14. Memory and flash budget
 
 - Flash: 4 MB. Phase 1–4 needs one app slot, NVS (about 20 KB), and a LittleFS log partition (about 256 KB). Much of the remaining space is unused.
-- OTA (requirements section 9, "nice to have"): feasible on 4 MB. Two app slots of about 1.7 MB each, plus OTA data (8 KB), NVS (20 KB) and a 256 KB log partition, come to about 3.7 MB. Answer: yes, possible, and the log does not need RAM. Not in Phases 1–4.
+- OTA (Phase 5, required, section 16): feasible on 4 MB. Two app slots of about 1.69 MB each, plus OTA data (8 KB), NVS (20 KB), a 256 KB log partition and the boot area, come to about 3.7 MB. The log needs no RAM.
 - RAM: the log needs under 1 KB at any time. Web pages are generated from fixed buffers.
 
 ---
@@ -430,11 +431,90 @@ Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h 
 7. ACS712 zero (about 2525 mV, not 2500 mV) and gain are provisional. A second current point is needed before the current reading is trusted. Calibration is listed as an open item in requirements section 4.
 8. Watchdog API differences across Arduino-ESP32 versions (6.3).
 9. Failure-to-cool response (Q7) and no stuck-sensor detector (section 5).
+10. OTA (section 16): confirm rollback support in the Arduino-ESP32 build configuration. Fix the partition table in Phase 1, since changing it later needs a USB erase reflash that wipes NVS and the log.
 
 ---
 
-## 16. Next steps
+## 16. OTA firmware update (Phase 5, required)
+
+Decided: OTA is required, not optional (D-36). After installation the enclosure is closed and the cooler is in the boat house, so physical access to reprogram the device will be difficult.
+
+### 16.1 Scope
+
+- Update the application firmware over the device's own AP, from a browser on a phone or PC. The user needs only the `.bin` file produced by the build.
+- An update does not change NVS settings, energy totals or the minute log (LittleFS partition).
+- Out of scope: internet download, scheduled or automatic checks. The device has no internet access (A3).
+
+### 16.2 Partition layout (fixed in Phase 1)
+
+The OTA layout is adopted at the first flash, so no later update needs an erase. A layout change after installation would need a USB reflash with erase, which wipes NVS settings and the log.
+
+| Partition | Type | Size |
+|---|---|---|
+| boot (bootloader, partition table) | | about 36 KB |
+| nvs | data, nvs | 20 KB |
+| otadata | data, ota | 8 KB |
+| app0 (ota_0) | app, ota_0 | 1.69 MB |
+| app1 (ota_1) | app, ota_1 | 1.69 MB |
+| log | data, LittleFS | 256 KB |
+
+Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size against this slot.
+
+### 16.3 Update flow
+
+1. The user presses the AP button, logs in with the PIN, and opens the Maintenance page. OTA upload is only accepted while the AP is open and logged in (A20). There is no unauthenticated update endpoint.
+2. The user chooses the `.bin` file. The page shows the current version, the file size and the target slot, and asks for confirmation.
+3. Pre-checks, before any write (proposed):
+   - 12 V reading valid and at or above the LVC restore value (12.5 V), so the update does not run on a weak supply.
+   - File size fits the slot.
+   - The image header is for ESP32-S2 with a valid magic byte. The `Update` library checks this and the image checksum.
+4. The image is written to the inactive slot. The running firmware keeps controlling the cooler during the write (proposed). The write takes under a minute, which is short against the enclosure's thermal time constant.
+5. The image is verified and the boot selector is switched to the new slot. The device reboots. On reboot the cooler starts OFF (section 1) and then follows the normal startup.
+6. The new firmware starts in the "pending verify" state. It must report healthy within 60 s: sensor read, scheduler running, web server up. Then it marks itself valid. If it does not, the bootloader rolls back to the previous slot on the next reset. Rollback needs the bootloader rollback option, which is to be confirmed in the build (section 15, item 10).
+7. The status page shows the version, the active slot, and "verified" or "rolled back".
+
+### 16.4 Failure cases
+
+| Event | Result |
+|---|---|
+| Upload interrupted, or power lost during upload | Inactive slot is incomplete. Active firmware unchanged. Retry. |
+| Wrong-chip, truncated or corrupt image | Rejected at verify. Active firmware unchanged. |
+| New firmware boots but fails the health check | Rolls back on reset. Settings, energy and log kept. |
+| Power lost after reboot, before the image is marked valid | Rolls back on the next reset, as above. |
+| Brownout during reboot | Cooler is OFF on reset (section 1). Normal startup follows. |
+
+### 16.5 Security
+
+- Access is protected by the WPA2 passphrase and the PIN (A20), the same as the AP. This guards against casual tampering only.
+- Images are not signed. Secure boot and flash encryption are not enabled, because on the ESP32-S2 they burn eFuses irreversibly and would fix the device to one signing key (D-37). Revisit only if the device is exposed.
+
+### 16.6 Recovery
+
+- The board's USB port with PlatformIO upload is the last-resort path if an update fails and both slots are unusable. The enclosure must keep the USB connector reachable, or have a documented way to open it. Open question for the user: whether the enclosure keeps the USB connector reachable.
+
+### 16.7 Version
+
+- `FW_VERSION` in the Globals header, format major.minor.patch. It is shown on the status page, in the serial `status` output, and in the boot log.
+
+### 16.8 Phase 5 acceptance
+
+- A good image updates the device. The version changes. Settings, energy totals and the minute log are intact.
+- A wrong-chip or truncated image is rejected. The old firmware still runs.
+- Power is removed during upload. The old firmware boots.
+- A test image that skips the mark-valid call rolls back on reset.
+- Cooler state is correct before, during and after an update, with a load on the bench.
+- The update takes under 2 minutes on the bench (measured).
+
+### 16.9 Hooks in Phases 1–4
+
+- Partition table (16.2) and the log partition position fixed in Phase 1.
+- `FW_VERSION` in Phase 1.
+- The Maintenance page and upload route are reserved in the Phase 2 web structure. The upload handler is added in Phase 5.
+
+---
+
+## 17. Next steps
 
 1. Q1–Q8 answered (section 12). Answers recorded in [requirements.md](./requirements.md) and [decisions.md](./decisions.md).
-2. Approve this design. Then write the risk review and test plan.
+2. Approve this design, including Phase 5 (section 16). Then write the risk review and test plan.
 3. Start Phase 1 firmware only after both are approved.
