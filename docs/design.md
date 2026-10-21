@@ -118,7 +118,7 @@ Cooperative loop. No FreeRTOS tasks (CLAUDE rule 7, D-09). Each task records `la
 | Energy integration | 1 s | P × dt | Phase 3 |
 | Minute accumulate | 1 s sample, 60 s close | minute average record | Phase 4 |
 | Log batch flush | 10 min | append 10 records to LittleFS | Phase 4 |
-| Settings save | on change, and with energy totals every 15 min | NVS write | never on the 1 s path |
+| Settings save | on change, and with energy totals every 10 min | NVS write | never on the 1 s path |
 | Heartbeat LED | 500 ms toggle | GPIO15 | |
 | AP service | every pass | web server, DNS | Phase 2 |
 | Serial status | 5 s | one line of state | Phase 1 monitoring |
@@ -269,7 +269,7 @@ Ten items. All are stored in NVS from Phase 1 (review point 6). Settings must su
 
 Validation runs on load and on every save. Any violation is rejected on save, and on load the item falls back to its default with a boot warning.
 
-Energy totals are stored separately in NVS with the 15-minute flush (Phase 3, pending Q5).
+Energy totals are stored separately in NVS with the 10-minute flush (Phase 3, decided Q5). Up to 10 minutes of energy can be lost on power loss.
 
 ### 8.2 Temperature offset (new, from requirements section 11)
 
@@ -279,11 +279,11 @@ Section 11 asks for a calibration offset. Decided (Q3): the offset is applied on
 
 Requirement: reset to AUTO with default max and min, via the captive portal, with confirmation.
 
-Triggers (review point 8):
+Triggers (decided, review point 8: web and serial, each with confirmation):
 - Web: a "Factory reset" button on the Factory reset page (Phase 2). A confirmation dialog must be accepted before the reset runs.
 - Serial: `factory-reset` (Phase 1). The command prints the list of what will change and asks for `RESET` to be typed to confirm. Any other input cancels.
 
-Decided (Q4): all settings in 8.1 return to firmware defaults. This includes hard limits (1 °C and 6 °C), LVC cut-off and restore (11.5 V and 12.5 V), temperature offset (0.0 °C) and time zone. The confirmation step must state this. The reset does not clear the energy totals or the 48 h log, and does not change the DS3231 clock time. The calibration constants in 8.5 are kept (proposed, pending approval): they describe this board's hardware and are not preferences. The reset restores defaults in one NVS write, and reboots.
+Decided (Q4): all settings in 8.1 return to firmware defaults. This includes hard limits (1 °C and 6 °C), LVC cut-off and restore (11.5 V and 12.5 V), temperature offset (0.0 °C) and time zone. The confirmation step must state this. The reset does not clear the energy totals or the 48 h log, and does not change the DS3231 clock time. The calibration constants in 8.5 are kept (decided): they describe this board's hardware and are not preferences. The reset restores defaults in one NVS write, and reboots.
 
 ### 8.4 Phase 1 interface for settings
 
@@ -309,7 +309,7 @@ The nominal divider ratios in section 1 are nominal resistor values. The actual 
 
 ### 8.6 Test build (bench only, requirements review point 12)
 
-A compile-time `TEST_BUILD` flag in Globals (proposed):
+A compile-time `TEST_BUILD` flag in Globals (decided):
 - Widened ranges for the setpoints and hard limits (numbers in Globals), so the cooler can be tested with the DS18B20 near ambient. For example, a low hard limit down to −10 °C and a high hard limit up to 40 °C.
 - Serial `lvc-sim <volts>`: replaces the 12 V value used only for the low-voltage lockout comparison. The serial status shows `SIM`, and the log flag in bit 12 (section 9.1) is set during the simulation.
 - The LVC simulation and widened ranges are excluded from release builds by the preprocessor. A test build must not be used as a field image. Its version string contains `TEST`, and the OTA check in section 16 must refuse such images (proposed).
@@ -409,7 +409,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 - Days: today and yesterday are local calendar days, using the time zone setting.
 - Theoretical no-control energy: **(proposed, pending Q6)** the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power.
 - Resets: today, yesterday, continuous. Each with confirmation. A reset clears both the actual and the theoretical totals for that period (requirements section 14).
-- Persistence: with the 15-minute flush (decided, Q5).
+- Persistence: with the 10-minute flush (decided, Q5).
 
 ---
 
@@ -459,7 +459,7 @@ Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
 | Q2 | AP login | No display for a PIN. Use a fixed 4-digit PIN plus a WPA2 passphrase, both in `secrets.h`? Or open AP with the fixed PIN only? [WPA2 + fixed PIN] |
 | Q3 | Temperature offset | Add a temperature offset setting (±3.0 °C) applied to the raw reading, stored in NVS, with only the corrected value used and logged? [yes, corrected value only] |
 | Q4 | Factory reset scope | Which settings reset? [answered: all settings, see 8.3] |
-| Q5 | Energy totals | Should today, yesterday and continuous totals survive power loss? [yes, saved every 15 min, up to 15 min lost] |
+| Q5 | Energy totals | Should today, yesterday and continuous totals survive power loss? [answered: yes, saved every 10 min, up to 10 min lost] |
 | Q6 | No-control energy | Define "theoretical energy if there was no temperature control" as mean ON power × elapsed time? [yes] |
 | Q7 | Failure to cool | On a failure-to-cool alarm, force the cooler OFF, or only alarm and keep controlling? [alarm only] |
 | Q8 | Alarm codes | Accept the flash table in section 7, including code 7 for an invalid 12 V reading? [accept] |
