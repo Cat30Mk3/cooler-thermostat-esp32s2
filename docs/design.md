@@ -329,7 +329,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 - Graph page: one quantity at a time (temperature, 12 V, current, power). Fixed vertical axes as in requirements section 5. Horizontal axis is time. Display points are 5-minute averages, decimated from the minute records.
 - Plotting: hand-written canvas, drawn in the browser from a JSON array of points. No CDN (no internet on the captive portal).
-- Summary: on-time percentage (sum of on-seconds), cycles per day (minute closes where the output goes OFF to ON; a cycle shorter than a minute is not counted), min and max temperature over the window.
+- Summary: on-time percentage (sum of on-seconds), cycles per day (minute closes where the output goes OFF to ON; an ON period that starts and ends inside one clock minute is not counted, although its seconds appear in on-seconds; cycles spanning a minute close are counted, and the summary can report zero for a day of very short cycles), min and max temperature over the window.
 - CSV: streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
 - Before a CSV or graph request is served, the pending partial batch is written to flash (D-38). Only a sudden power cut can then lose data.
 
