@@ -71,6 +71,7 @@ Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 
 | A24 | Failure to cool raises an alarm only. The cooler keeps running under normal control. Confirmed Q7. | Section 12 fail-safe is for faults. A failure to cool is not a sensor or voltage fault. |
 | A25 | Web main page shows the active alarm list in LED priority order, or "No Alarm" when clear. The page refreshes every 2 s by polling. (Proposed, pending approval.) | User requirement: the web display must show the alarm list. Design section 11.3. |
 | A26 | OTA firmware update is required (Phase 5). Upload over the AP, only while the AP is open and logged in. Two app slots with rollback. Settings, energy and log are kept. Confirmed by user (final review). | User: physical access to reprogram will be difficult after installation. Requirement section 9 said "nice to have"; overridden. Design section 16. |
+| A27 | Battery reference for LVC margin: 12.6 V at 100% state of charge (lead-acid, 240 Ah, boat). Assumed; the production battery is not accessible for measurement. | User assumption. The LVC margin (11.5 V cut-off) is confirmed by the first logged cycle on the boat. Design section 15, risk 10. |
 
 ## 4. Open items (for design)
 
