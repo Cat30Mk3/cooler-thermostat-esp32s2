@@ -53,7 +53,7 @@ Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 
 | A6 | 12 V divider ratio 11:1 (100k/10k). The reading is about 1.5% low against the meter. | Measured in bring-up. Calibrate later with the ADC. |
 | A7 | Any sensor fault, low-voltage trip, or hard-limit trip forces cooler OFF and raises an alarm. | Section 12 fail-safe state: "control OFF, ALARM". |
 | A8 | Control is on/off hysteresis only. No PWM, no auto-tuning, no schedules, no compressor minimum off-time. | Sections 5 and 10. No compressor. |
-| A9 | Logging uses one-minute averages, 5 channels, 48 h. **Superseded by D-21:** the log is stored in flash (two alternating 24 h LittleFS files, about 28 KB). RAM holds only the current minute and one 15-minute batch. | The original RAM estimate left no margin for the web server. Design section 9. |
+| A9 | Logging uses one-minute averages, 5 channels, 48 h. **Superseded by D-21:** the log is stored in flash (two alternating 24 h LittleFS files, about 28 KB). RAM holds only the current minute and one 10-minute batch. | The original RAM estimate left no margin for the web server. Design section 9. |
 | A10 | Hardware watchdog enabled. The MOSFET pin is driven LOW first in setup, before anything else. | CLAUDE.md rule 6. Section 12 asks Claude to recommend. |
 | A11 | Non-blocking cooperative scheduler using `millis()`. No FreeRTOS tasks. | CLAUDE.md rules 7 and 8. |
 | A12 | LM2596 buck (12 V to 5 V) powers the ESP32-S2 mini and sensors. TEC and fan run directly from 12 V through the MOSFET. 5 A fuse upstream of the buck. | Section 6 and section 12. Peak TEC current about 4 A needs checking against the fuse rating in the risk review. |
@@ -75,7 +75,7 @@ Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 
 ## 4. Open items (for design)
 
 - Design approval (design.md section 16). Q1–Q8 answered; see A16–A26. A25 and A26 await approval.
-- Flash log batch length: 15, 5 or 1 minute. OPEN (design 9.3, review point 10). Not decided.
+- Flash log batch length: 10 minutes (user decision, review point 10). Closed.
 
 - Watchdog: task watchdog, 10 s, fed every pass (design section 6.3). Approved with the design.
 - OTA: required, Phase 5 (A26, design section 16). Partition layout fixed in Phase 1.
@@ -85,7 +85,7 @@ Status: interview batches 1 and 2 answered. Phase 4 scope decided. Design batch 
 ## 5. Phase 4 scope (decided)
 
 Option B: narrowed graphs, summary and CSV.
-- Logged: minute averages of temperature, 12 V, current, power and cooling state, for 48 h, in flash. Batch length is open (design 9.3, review point 10).
+- Logged: minute averages of temperature, 12 V, current, power and cooling state, for 48 h, in flash, batch-written every 10 minutes (design 9.3).
 - Graph page: one quantity at a time from temperature, 12 V voltage, current and power. Fixed vertical axes (temperature 0–10 °C with the 1 °C and 6 °C limits marked; 12 V 10.5–14.5 V; current 0–5 A; power 0–70 W). 5-minute display resolution. Plotted with a small hand-written canvas plot, since the captive portal has no internet for a chart library.
 - Summary: duty cycle (on-time %), cycles per day, min and max temperature. Cooling state is used here, not graphed.
 - CSV download of the minute log.

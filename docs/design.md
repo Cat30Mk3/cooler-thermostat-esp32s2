@@ -112,7 +112,7 @@ Cooperative loop. No FreeRTOS tasks (CLAUDE rule 7, D-09). Each task records `la
 | Alarms | 1 s evaluate, 20 ms LED pattern | alarm set, red LED | |
 | Energy integration | 1 s | P × dt | Phase 3 |
 | Minute accumulate | 1 s sample, 60 s close | minute average record | Phase 4 |
-| Log batch flush | 15 min | append 15 records to LittleFS | Phase 4 |
+| Log batch flush | 10 min | append 10 records to LittleFS | Phase 4 |
 | Settings save | on change, and with energy totals every 15 min | NVS write | never on the 1 s path |
 | Heartbeat LED | 500 ms toggle | GPIO15 | |
 | AP service | every pass | web server, DNS | Phase 2 |
@@ -203,7 +203,7 @@ Boot order:
 6. Energy totals loaded (Phase 3).
 7. Mode and manual state resumed (A2, D-19). The cooler still follows precedence, so AUTO starts OFF and MANUAL ON does not run through a low-voltage lockout.
 
-Power loss: the cooler is OFF while unpowered. Up to 15 minutes of unflushed minute records are lost (see 9.4). Settings, mode, manual state and time zone are already in NVS.
+Power loss: the cooler is OFF while unpowered. Up to 10 minutes of unflushed minute records are lost (see 9.4). Settings, mode, manual state and time zone are already in NVS.
 
 ### 6.3 Watchdog
 
@@ -295,7 +295,7 @@ Each minute record also stores flags: clock invalid, sensor fault, voltage fault
 
 ### 9.2 Storage: flash, not RAM (corrects A9)
 
-The earlier estimate kept 48 h in RAM (about 29 KB). This design stores the log in flash instead. RAM holds only the current minute and one 15-minute batch, under 1 KB. Reason: the board has 320 KB RAM, but flash survives a reset and the RAM figure leaves no margin for the web server.
+The earlier estimate kept 48 h in RAM (about 29 KB). This design stores the log in flash instead. RAM holds only the current minute and one 10-minute batch, under 1 KB. Reason: the board has 320 KB RAM, but flash survives a reset and the RAM figure leaves no margin for the web server.
 
 Storage: LittleFS partition, two files used alternately, each covering 24 hours:
 - File A and file B. Writes go to the current file. When the current file reaches 24 h (1440 minutes), the other file is erased and becomes the new current file.
@@ -304,7 +304,7 @@ Storage: LittleFS partition, two files used alternately, each covering 24 hours:
 
 ### 9.3 Record format (version 1)
 
-Batch (appended at the batch interval, length OPEN: 15 min is the draft value, not confirmed; review point 10):
+Batch (appended every 10 minutes; batch length decided, review point 10):
 
 | Field | Bytes | Notes |
 |---|---|---|
@@ -312,17 +312,17 @@ Batch (appended at the batch interval, length OPEN: 15 min is the draft value, n
 | version | 1 | 1 |
 | channel count | 1 | 5 in version 1. A sixth channel (ambient sensor) adds a version 2 with count 6 (D-20). |
 | first minute epoch (UTC, uint32) | 4 | |
-| sample count | 1 | 1–15 |
+| sample count | 1 | 1–10 |
 | samples × N | 9 each | flags (1), temp int16 0.01 °C (2), volts uint16 mV (2), current int16 mA (2), power uint16 0.1 W (2) |
 | CRC16 | 2 | over all bytes of the batch |
 
-Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
+Batch size is 8 + 10 × 9 + 2 = 100 bytes. A day is 144 batches, about 14.4 KB.
 
 ### 9.4 Power loss
 
 - Each batch is a single append with its own CRC. On boot, the last batch with a bad CRC is ignored, and the file is cut back to the last good batch.
-- At most one unflushed batch is lost on total power loss. The loss window equals the batch length, which is open (review point 10). Draft: 15 min.
-- LittleFS handles wear leveling. At 96 appends per day this is far below flash endurance (not verified here, to check in the risk review).
+- At most one unflushed batch is lost on total power loss, so up to 10 minutes of records. Per-minute writes would lose at most 1 minute, at 15 times the write rate (the trade-off for review point 10).
+- LittleFS handles wear leveling. At 144 appends per day this is far below flash endurance (not verified here, to check in the risk review).
 
 ### 9.5 Graph and CSV (Phase 4)
 
