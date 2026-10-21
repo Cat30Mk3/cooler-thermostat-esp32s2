@@ -33,7 +33,7 @@ Pins used:
 | 12 V sense | 2 (ADC1_1) | 100k/10k divider, ratio 11 |
 | I2C SDA / SCL | 33 / 35 | DS3231 at 0x68. Module EEPROM at 0x57 is not used. |
 
-**Default-off at reset.** At reset the MOSFET gate pin is an input. The 10 kΩ pull-down holds the MOSFET off. GPIO36 is not a strapping pin on the ESP32-S2, so the boot process does not drive it high. This is a hardware fail-safe and does not depend on firmware. To be confirmed against the S2 datasheet in the risk review.
+**Default-off at reset.** At reset the MOSFET gate pin is an input. GPIO36 has no internal pull-up or pull-down on the ESP32-S2 (datasheet Table 2-1), so the external 10 kΩ pull-down is the only thing that holds the gate low. GPIO36 is not a strapping pin, so the boot process does not drive it high. This is a hardware fail-safe and does not depend on firmware. The gate's high level depends on the VDD_SPI rail (risk 5 in section 15).
 
 ---
 
@@ -492,18 +492,30 @@ Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h 
 
 ---
 
-## 15. Known risks for the Phase 3 risk review
+## 15. Risk review (Phase 3)
 
-1. LVC inrush dip (measured 11.25–11.37 V at switch-on). Mitigated by the 10 s debounce (4.3). Test with a logged start.
-2. Fuse margin: 5 A fuse, 4.15 A peak measured. Check inrush and tolerance.
-3. IRLZ44N gate at 3.3 V. Rds(on) at this drive is above the 4 V-rated value. Check the datasheet curve and dissipation at 4 A.
-4. Gate network: 150 Ω series and 10 kΩ pull-down. Check switching edge and default-off behaviour.
-5. LM2596 at 3 A rated output with the ESP32, sensors and LEDs. User reports it is fine. Measure with the cooler running.
-6. Flash wear and power-loss during a batch write (9.4).
-7. ACS712 zero (about 2525 mV, not 2500 mV) and gain are provisional. A second current point is needed before the current reading is trusted. Calibration is listed as an open item in requirements section 4.
-8. Watchdog API differences across Arduino-ESP32 versions (6.3).
-9. Failure-to-cool response (Q7) and no stuck-sensor detector (section 5).
-10. OTA (section 16): confirm rollback support in the Arduino-ESP32 build configuration. Fix the partition table in Phase 1, since changing it later needs a USB erase reflash that wipes NVS and the log.
+Sources: ESP32-S2 Series Datasheet v1.9 (Espressif) and IRLZ44N HEXFET datasheet (Infineon). Status key: **Verified** = checked in a datasheet. **Measured** = from bench readings. **Open** = needs a measurement or a build step. Nothing here has been run on the board yet.
+
+| # | Risk | Status | Finding | Action (owner) |
+|---|---|---|---|---|
+| 1 | LVC inrush dip | Measured | Dip to 11.25–11.37 V at switch-on, below the 11.5 V cut-off. The 10 s debounce (4.3) ignores it only if the voltage recovers within 10 s. | Log a start and record the dip duration (user, build). |
+| 2 | Fuse margin | Open | 5 A fuse, 4.15 A TEC peak: 0.85 A margin. Inrush and fuse tolerance not measured. | Confirm fuse type and rating. Measure peak inrush at start (user). |
+| 3 | IRLZ44N dissipation at 3.3 V gate | Verified (spec), Open (3.3 V) | Rds(on) max-table values: 0.022 Ω at VGS 10 V, 0.025 Ω at 5 V, 0.035 Ω at 4 V (ID 21–25 A). The spec does not go below 4 V. VGS(th) is 1.0–2.0 V, so 3.3 V is only 1.3 V above the maximum threshold. The 3.3 V curve is in the datasheet figures, which were not extracted. At 4 A the loss is at least 0.56 W (0.035 Ω), and higher at 3.3 V. RθJC is 1.4 °C/W. | Measure Vds with the TEC at about 4 A and gate driven by GPIO36. P = I × Vds. If P is above about 1 W, add a heatsink or choose a FET with Rds specified at VGS 3.3 V. Any hardware change needs your approval. |
+| 4 | Gate default-off | Verified | GPIO36 has no internal pull-up or pull-down at reset or after reset (Table 2-1, "IE" only). The 10 kΩ pull-down is the only pull. The earlier 0.6 V estimate assumed an internal pull-up and is withdrawn. | Measure gate-to-source at power-up with no firmware driving GPIO36 (user). |
+| 5 | Gate drive rail (VDD_SPI) | Open, new | GPIO36 is powered from VDD_SPI / VDD3P3_CPU (Table 2-1). VDD_SPI is either 3.3 V (VDD3P3_RTC via RSPI) or 1.8 V (flash regulator), set by eFuses EFUSE_VDD_SPI_FORCE and EFUSE_VDD_SPI_TIEH (Table 3-4). The bold default was lost in extraction, so the default is not confirmed. At 1.8 V, the gate high level is about 1.8 V, which would weaken the MOSFET drive badly. | Read the eFuses with `espefuse.py --port COMx summary` (read only, user). Or measure GPIO36 high with a test firmware. If 1.8 V, the gate drive and FET choice must change (needs approval). |
+| 6 | Strapping pins | Verified | Strapping pins are GPIO0, GPIO45 and GPIO46. The design uses none of them. | None. Keep GPIO0 unused. |
+| 7 | GPIO33–37 and in-package flash/PSRAM | Verified (condition), Open | GPIO33–37 connect to in-package flash or PSRAM only in 8-line SPI mode. The design uses 33, 35, 36 and 37. Bring-up used 33, 35 and 37 without fault. | Confirm the module's flash and PSRAM type from the boot log or the board label (user). |
+| 8 | ADC accuracy and attenuation | Verified (spec), Open (proposed change) | Table 5-6 total error after calibration: ±13 mV at ATTEN2 (0–1200 mV), ±17 mV at ATTEN3 (0–2300 mV). Accuracy is worse above 2450 mV. 12 V sense: 12 V ÷ 11 = 1.09 V at the pin. ATTEN2 gives ±0.14 V at the battery. ATTEN3 gives ±0.19 V. Current: about 1.68 V at 0 A, 2.17 V at 4 A, 2.30 V at 5 A (the ATTEN3 edge). Proposed: ATTEN2 for the 12 V channel and a current out-of-range limit at or below 5 A. | Approve ATTEN2 and the current limit (user). Confirm the calibrated read API in the build. |
+| 9 | ACS712 zero and gain | Measured (provisional) | Zero about 2.525 V. 185 mV/A assumed for the 5 A part. The marking suggests a clone. Gain not measured. | Two-point calibration with the 12 V bulb (8.5) (user). |
+| 10 | 12 V battery margin | Measured (partial) | LVC cut-off 11.5 V. About 12.0 V with the cooler at about 4 A, so about 0.5 V margin before inrush. | Log battery voltage over a full cooling cycle (user). |
+| 11 | Brownout threshold | Open | The S2 datasheet gives only the block diagram, not the threshold. The 3.3 V operating range is 2.7–3.6 V. The TRM value is not checked yet. | Check the TRM value. Test with the supply dip in the test plan (user, build). |
+| 12 | LM2596 load | Open (user reports OK) | The 3 A buck feeds the ESP32, sensors and LEDs, not the TEC. | Measure the 5 V rail with the cooler running (user). |
+| 13 | Flash wear and power loss (9.4) | Estimate | Batches are 120 bytes every 10 min, about 17 KB/day. Under 35 KB/day with overhead (earlier estimate). Flash endurance not checked against the flash datasheet. | Check endurance of the in-package flash (Phase 4). |
+| 14 | Watchdog API | Open | Watchdog calls differ across Arduino-ESP32 versions. Pinned version is 2.0.x (D-01). | Confirm in Phase 1. |
+| 15 | OTA rollback and partitions (16) | Open | Rollback support in the Arduino-ESP32 2.0.x build not confirmed. Changing the partition table later needs a USB erase, which wipes NVS and the log. | Confirm and fix the partition table in Phase 1. |
+| 16 | Failure to cool (Q7), no stuck-sensor detector (5) | Accepted | Design choices: alarm only, no stuck-sensor detector. | None. |
+
+**Needs your action before Phase 1 firmware:** items 3 (Vds at 4 A), 5 (eFuse summary), 8 (ATTEN2 approval), 2 (fuse part), and 10 (battery log). Item 7 is needed for the module type.
 
 ---
 
