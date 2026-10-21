@@ -289,9 +289,9 @@ Minute averages, one record per minute, five channels (requirement section 14):
 - 12 V voltage
 - load current
 - power (V × I)
-- cooling state (ON/OFF, fraction of the minute that was ON, stored as a flag)
+- cooling output: seconds ON within the minute (0–60, one byte), plus a flag bit for the output state at the minute close (used to count cycles)
 
-Each minute record also stores flags: clock invalid, sensor fault, voltage fault, and "record incomplete" (power applied mid-minute).
+Each minute record also stores flags: clock invalid, sensor fault, voltage fault, and "record incomplete" (power applied mid-minute). The full flag list is still open (review point 9).
 
 ### 9.2 Storage: flash, not RAM (corrects A9)
 
@@ -300,7 +300,7 @@ The earlier estimate kept 48 h in RAM (about 29 KB). This design stores the log 
 Storage: LittleFS partition, two files used alternately, each covering 24 hours:
 - File A and file B. Writes go to the current file. When the current file reaches 24 h (1440 minutes), the other file is erased and becomes the new current file.
 - The retained window is therefore between 24 h and 48 h.
-- The two files together use about 28 KB at most. The partition is sized in the build step (about 256 KB).
+- The two files together use about 35 KB at most. The partition is sized in the build step (about 256 KB).
 
 ### 9.3 Record format (version 1)
 
@@ -313,10 +313,11 @@ Batch (appended every 10 minutes; batch length decided, review point 10):
 | channel count | 1 | 5 in version 1. A sixth channel (ambient sensor) adds a version 2 with count 6 (D-20). |
 | first minute epoch (UTC, uint32) | 4 | |
 | sample count | 1 | 1–10 |
-| samples × N | 9 each | flags (1), temp int16 0.01 °C (2), volts uint16 mV (2), current int16 mA (2), power uint16 0.1 W (2) |
+| samples × N | 11 each | flags (2, bit list in 9.1, bit 0 = output ON at minute close), temp int16 0.01 °C (2), volts uint16 mV (2), current int16 mA (2), power uint16 0.1 W (2), cooling on-seconds uint8 0–60 (1) |
 | CRC16 | 2 | over all bytes of the batch |
 
-Batch size is 8 + 10 × 9 + 2 = 100 bytes. A day is 144 batches, about 14.4 KB.
+Batch size is 8 + 10 × 11 + 2 = 120 bytes. A day is 144 batches, about 17.3 KB.
+The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, current, power, cooling).
 
 ### 9.4 Power loss
 
@@ -328,7 +329,7 @@ Batch size is 8 + 10 × 9 + 2 = 100 bytes. A day is 144 batches, about 14.4 KB.
 
 - Graph page: one quantity at a time (temperature, 12 V, current, power). Fixed vertical axes as in requirements section 5. Horizontal axis is time. Display points are 5-minute averages, decimated from the minute records.
 - Plotting: hand-written canvas, drawn in the browser from a JSON array of points. No CDN (no internet on the captive portal).
-- Summary: on-time percentage, cycles per day (OFF to ON transitions), min and max temperature over the window.
+- Summary: on-time percentage (sum of on-seconds), cycles per day (minute closes where the output goes OFF to ON; a cycle shorter than a minute is not counted), min and max temperature over the window.
 - CSV: streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
 - Before a CSV or graph request is served, the pending partial batch is written to flash (D-38). Only a sudden power cut can then lose data.
 
