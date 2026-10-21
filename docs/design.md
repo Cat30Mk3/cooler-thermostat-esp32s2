@@ -304,7 +304,7 @@ Storage: LittleFS partition, two files used alternately, each covering 24 hours:
 
 ### 9.3 Record format (version 1)
 
-Batch (appended every 15 minutes):
+Batch (appended at the batch interval, length OPEN: 15 min is the draft value, not confirmed; review point 10):
 
 | Field | Bytes | Notes |
 |---|---|---|
@@ -321,7 +321,7 @@ Batch size is 8 + 15 × 9 + 2 = 145 bytes. A day is 96 batches, about 14 KB.
 ### 9.4 Power loss
 
 - Each batch is a single append with its own CRC. On boot, the last batch with a bad CRC is ignored, and the file is cut back to the last good batch.
-- At most one unflushed batch (up to 15 minutes) is lost on total power loss. This is accepted in D-15.
+- At most one unflushed batch is lost on total power loss. The loss window equals the batch length, which is open (review point 10). Draft: 15 min.
 - LittleFS handles wear leveling. At 96 appends per day this is far below flash endurance (not verified here, to check in the risk review).
 
 ### 9.5 Graph and CSV (Phase 4)
