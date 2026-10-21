@@ -94,6 +94,11 @@ Reuse from the matrix clock project:
 - `DS18B20_Manager`: the OneWire and DallasTemperature setup. Its blocking `requestTemperatures()` is **not** reused. Conversion is started with `setWaitForConversion(false)` and read 750 ms later.
 - `secrets.h` scheme: `include/secrets.h` is git-ignored. `include/secrets_template.h` is committed with dummy values.
 
+### 2.4 Terms
+
+- **PURE**: code with no Arduino or ESP headers, no hardware calls, no clock reads and no globals. Inputs are plain values or structs, and outputs are return values. The same inputs always give the same outputs. This lets the control, fault, alarm and energy logic be unit tested on a PC (`native`) without the board. The hardware adapters are the part that needs bench testing.
+- **native:fake**: the PlatformIO `native` environment compiles the project for the PC, not the ESP32. A "fake" is a test double (a stand-in that returns scripted values for ISensor, IActuator or IClock). Native tests therefore exercise the pure logic with fake inputs. They do not touch real hardware.
+
 ---
 
 ## 3. Scheduler and task rates
@@ -132,6 +137,8 @@ Inputs each second:
 - settings snapshot: setpoints, hard limits, LVC, mode, manual state
 
 Output: `coolerOn` (bool), plus the alarm set (section 6, 7).
+
+Current (`amps`, corrected per 8.5) is not a control input. Control does not depend on current, so an invalid current reading cannot stop or start the cooler. Current is used by the energy code (section 10) and the log (section 9), and the ACS712 is the only current input.
 
 ### 4.2 Precedence (first match wins)
 
@@ -214,7 +221,7 @@ Power loss: the cooler is OFF while unpowered. Up to 10 minutes of unflushed min
 
 ### 6.4 Brownout
 
-ESP32-S2 brownout detector is on by default. A dip of the 5 V rail resets the MCU. Default-off hardware keeps the cooler OFF. Bench test with a supply dip is in the test plan.
+The ESP32-S2 brownout detector is on by default and watches the 3.3 V rail that powers the MCU, not the 5 V input. The 5 V to 3.3 V regulator sits between the two, so a short sag on 5 V reaches the MCU only if it is deep or long enough to pull the 3.3 V rail below the detector threshold. A brownout reset is handled as in 6.3: default-off hardware keeps the cooler OFF, and the reset is recorded in the log flags (bit 2, section 9.1). The detector threshold is to be checked in the build. The bench supply-dip test is in the test plan.
 
 ### 6.5 Current limit
 
@@ -245,20 +252,20 @@ Alarms clear automatically (section 8 requirement). The LED is driven by the pur
 
 ### 8.1 Persisted settings (NVS via `Preferences`)
 
-Seven items. The temperature offset is new (see 8.2).
+Ten items. All are stored in NVS from Phase 1 (review point 6). Settings must survive a power cycle from the first firmware (CLAUDE rule 13), so the serial interface in 8.4 is part of Phase 1. The temperature offset is new (see 8.2).
 
 | Key | Default | Range / rule | Phase |
 |---|---|---|---|
-| `minSet` | 3.0 °C | ≥ low hard + 1.0; ≤ maxSet − 1.0 (minimum band 1.0 °C, A21) | 2 |
-| `maxSet` | 5.0 °C | ≤ high hard − 1.0; ≥ minSet + 1.0 | 2 |
-| `lowHard` | 1.0 °C | fixed range 0–5 °C; must be < minSet | 2 |
-| `highHard` | 6.0 °C | fixed range 3–10 °C; must be > maxSet | 2 |
+| `minSet` | 3.0 °C | ≥ low hard + 1.0; ≤ maxSet − 1.0 (minimum band 1.0 °C, A21) | 1 (serial), 2 (page) |
+| `maxSet` | 5.0 °C | ≤ high hard − 1.0; ≥ minSet + 1.0 | 1 (serial), 2 (page) |
+| `lowHard` | 1.0 °C | fixed range 0–5 °C (test build, 8.6, widens it); must be < minSet | 1 (serial), 2 (page) |
+| `highHard` | 6.0 °C | fixed range 3–10 °C (test build, 8.6, widens it); must be > maxSet | 1 (serial), 2 (page) |
 | `lvcCut` | 11.5 V | 10.0–13.0 V | 1 (serial), 2 (page) |
 | `lvcRestore` | 12.5 V | ≥ lvcCut + 0.5 V | 1 (serial), 2 (page) |
 | `mode` | AUTO | AUTO or MANUAL | 1 (serial), 2 (page) |
 | `manualOn` | OFF | ON or OFF | 1 (serial), 2 (page) |
-| `tzIndex` | Eastern (matching matrix clock index 1) | TZ table from matrix clock | 2 (page) |
-| `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, 0.1 steps | 2 (page) |
+| `tzIndex` | Eastern (matching matrix clock index 1) | TZ table from matrix clock | 1 (serial), 2 (page) |
+| `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, 0.1 steps | 1 (serial), 2 (page) |
 
 Validation runs on load and on every save. Any violation is rejected on save, and on load the item falls back to its default with a boot warning.
 
@@ -266,17 +273,49 @@ Energy totals are stored separately in NVS with the 15-minute flush (Phase 3, pe
 
 ### 8.2 Temperature offset (new, from requirements section 11)
 
-Section 11 asks for a calibration offset. Proposed: applied to the reading once, so control and display both use the corrected value. Raw and corrected readings are both logged. Decided (Q3): applied to control and display.
+Section 11 asks for a calibration offset. Decided (Q3): the offset is applied once to the raw reading. Only the corrected value is used for control, display, alarms and the log. Raw values are not stored or logged. This is a calibration, and the same rule applies to the 12 V and current calibrations (8.5).
 
 ### 8.3 Factory reset
 
 Requirement: reset to AUTO with default max and min, via the captive portal, with confirmation.
 
-Decided (Q4): all settings return to firmware defaults. This includes hard limits (1 °C and 6 °C), LVC cut-off and restore (11.5 V and 12.5 V), temperature offset (0.0 °C) and time zone. The confirmation step must state this. The reset does not clear the energy totals or the 48 h log, and does not change the DS3231 clock time. The reset restores defaults in one NVS write, and reboots.
+Triggers (review point 8):
+- Web: a "Factory reset" button on the Factory reset page (Phase 2). A confirmation dialog must be accepted before the reset runs.
+- Serial: `factory-reset` (Phase 1). The command prints the list of what will change and asks for `RESET` to be typed to confirm. Any other input cancels.
+
+Decided (Q4): all settings in 8.1 return to firmware defaults. This includes hard limits (1 °C and 6 °C), LVC cut-off and restore (11.5 V and 12.5 V), temperature offset (0.0 °C) and time zone. The confirmation step must state this. The reset does not clear the energy totals or the 48 h log, and does not change the DS3231 clock time. The calibration constants in 8.5 are kept (proposed, pending approval): they describe this board's hardware and are not preferences. The reset restores defaults in one NVS write, and reboots.
 
 ### 8.4 Phase 1 interface for settings
 
 Phase 1 has no web UI, but the requirement is "adjustable settings persist after power down." Proposed: a serial command line (`get`, `set <key> <value>`, `save`, `defaults`) in Phase 1. Phase 2 replaces it with the web pages. This is what lets Phase 1 prove persistence on the bench.
+
+### 8.5 Calibration (new, requirements review point 13)
+
+The nominal divider ratios in section 1 are nominal resistor values. The actual ratios differ slightly, and the ACS712 is a clone with an offset of about 2525 mV, not 2500 mV. Each measured channel therefore gets a linear correction:
+
+`corrected = gain × nominal + offset`
+
+| Channel | Nominal | Calibrated by |
+|---|---|---|
+| 12 V | divider ratio 11 applied to the ADC voltage | two multimeter readings at different voltages |
+| Current | (mV − 2500) / 185 mV/A, with the ACS712 nominal values | two points: 0 A (load OFF) and a known load (12 V bulb) |
+| Temperature | DS18B20 reading | the single offset in 8.1 (`tempOffset`) |
+
+- Defaults: gain 1.0, offset 0.
+- Procedure: a serial command takes the multimeter reading at each point. The firmware computes gain and offset from the two points, shows the result, and saves it to NVS only on confirmation.
+- A serial `cal` command shows the stored constants and the raw readings.
+- The corrected value is the only value used and logged (8.2).
+- Calibration is Phase 1 (serial), because the bench tests need it first.
+
+### 8.6 Test build (bench only, requirements review point 12)
+
+A compile-time `TEST_BUILD` flag in Globals (proposed):
+- Widened ranges for the setpoints and hard limits (numbers in Globals), so the cooler can be tested with the DS18B20 near ambient. For example, a low hard limit down to −10 °C and a high hard limit up to 40 °C.
+- Serial `lvc-sim <volts>`: replaces the 12 V value used only for the low-voltage lockout comparison. The serial status shows `SIM`, and the log flag in bit 12 (section 9.1) is set during the simulation.
+- The LVC simulation and widened ranges are excluded from release builds by the preprocessor. A test build must not be used as a field image. Its version string contains `TEST`, and the OTA check in section 16 must refuse such images (proposed).
+- Release limits in section 8.1 apply unchanged to the release build.
+
+---
 
 ---
 
@@ -286,16 +325,44 @@ Phase 1 has no web UI, but the requirement is "adjustable settings persist after
 
 Minute averages, one record per minute, five channels (requirement section 14):
 - temperature (corrected)
-- 12 V voltage
-- load current
+- 12 V voltage (corrected)
+- load current (corrected)
 - power (V × I)
-- cooling output: seconds ON within the minute (0–60, one byte), plus a flag bit for the output state at the minute close (used to count cycles)
+- cooling output: seconds ON within the minute (0–60, one byte). Bit 0 of the flags records the output state at the minute close. Cycle counts (section 9.5) use this bit.
 
-Each minute record also stores flags: clock invalid, sensor fault, voltage fault, and "record incomplete" (power applied mid-minute). The full flag list is still open (review point 9).
+Each record stores a 2-byte flags field. A flag is set if its condition was true at any second in the minute:
+
+| Bit | Flag |
+|---|---|
+| 0 | output ON at minute close |
+| 1 | record incomplete (power applied mid-minute) |
+| 2 | device reset during the minute (watchdog or brownout) |
+| 3 | clock invalid |
+| 4 | temperature sensor fault |
+| 5 | 12 V sensor fault |
+| 6 | low-voltage lockout active |
+| 7 | low temperature alarm |
+| 8 | high temperature alarm |
+| 9 | failure to cool alarm |
+| 10 | current out of range |
+| 11 | boot warning |
+| 12 | test build (SIM) active (section 8.6) |
+| 13–15 | reserved |
+
+The alarm bits 7 to 11 are the alarm conditions in section 7. Together they give the complete list. The flags fit in 12 of the 16 bits, so one 2-byte field is enough. This list is a proposal pending approval.
 
 ### 9.2 Storage: flash, not RAM (corrects A9)
 
 The earlier estimate kept 48 h in RAM (about 29 KB). This design stores the log in flash instead. RAM holds only the current minute and one 10-minute batch, under 1 KB. Reason: the board has 320 KB RAM, but flash survives a reset and the RAM figure leaves no margin for the web server.
+
+Batch length (10 minutes, decided, D-38 and review point 10). The loss window is the batch length whether the batch is kept in RAM or flash, so the choice is about write count and the cost of RAM:
+
+| Option | Writes per day | Most lost on power cut | Notes |
+|---|---|---|---|
+| Keep in RAM only | 0 | the whole day's data since the last save | lost on any reset, not only power loss |
+| Append every minute | 1440 | 1 minute | highest flash wear |
+| 15-minute batches | 96 | 15 minutes | fewest writes |
+| 10-minute batches (chosen) | 144 | 10 minutes | a compromise. A RAM batch of 10 records is about 110 bytes, so RAM cost is negligible |
 
 Storage: LittleFS partition, two files used alternately, each covering 24 hours:
 - File A and file B. Writes go to the current file. When the current file reaches 24 h (1440 minutes), the other file is erased and becomes the new current file.
@@ -322,7 +389,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 ### 9.4 Power loss
 
 - Each batch is a single append with its own CRC. On boot, the last batch with a bad CRC is ignored, and the file is cut back to the last good batch.
-- At most one unflushed batch is lost on total power loss, so up to 10 minutes of records. Per-minute writes would lose at most 1 minute, at 15 times the write rate (the trade-off for review point 10).
+- At most one unflushed batch is lost on total power loss, so up to 10 minutes of records. Per-minute writes would lose at most 1 minute, at 10 times the write rate (1440 against 144 a day), the trade-off in 9.2.
 - LittleFS handles wear leveling. At 144 appends per day this is far below flash endurance (not verified here, to check in the risk review).
 
 ### 9.5 Graph and CSV (Phase 4)
@@ -330,7 +397,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 - Graph page: one quantity at a time (temperature, 12 V, current, power). Fixed vertical axes as in requirements section 5. Horizontal axis is time. Display points are 5-minute averages, decimated from the minute records.
 - Plotting: hand-written canvas, drawn in the browser from a JSON array of points. No CDN (no internet on the captive portal).
 - Summary: on-time percentage (sum of on-seconds), cycles per day (minute closes where the output goes OFF to ON; an ON period that starts and ends inside one clock minute is not counted, although its seconds appear in on-seconds; cycles spanning a minute close are counted, and the summary can report zero for a day of very short cycles), min and max temperature over the window.
-- CSV: streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
+- CSV: one row per minute record, the same as the flash records. Each CSV row is a unique minute record and is not batched. The CSV is streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
 - Before a CSV or graph request is served, the pending partial batch is written to flash (D-38). Only a sudden power cut can then lose data.
 
 ---
@@ -389,7 +456,7 @@ Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
 |---|---|---|
 | Q1 | AP timeout | After the first client connects, close the AP after 5 min of inactivity (as the matrix clock does), or keep it open until the user exits? [5 min inactivity] |
 | Q2 | AP login | No display for a PIN. Use a fixed 4-digit PIN plus a WPA2 passphrase, both in `secrets.h`? Or open AP with the fixed PIN only? [WPA2 + fixed PIN] |
-| Q3 | Temperature offset | Add a temperature offset setting (±3.0 °C) applied to control and display, stored in NVS? [yes, applied once to the reading] |
+| Q3 | Temperature offset | Add a temperature offset setting (±3.0 °C) applied to the raw reading, stored in NVS, with only the corrected value used and logged? [yes, corrected value only] |
 | Q4 | Factory reset scope | Which settings reset? [answered: all settings, see 8.3] |
 | Q5 | Energy totals | Should today, yesterday and continuous totals survive power loss? [yes, saved every 15 min, up to 15 min lost] |
 | Q6 | No-control energy | Define "theoretical energy if there was no temperature control" as mean ON power × elapsed time? [yes] |
