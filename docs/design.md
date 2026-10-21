@@ -1,6 +1,6 @@
 # Cooler Thermostat Design
 
-Status: **draft for approval.** No firmware is written until this document is approved (CLAUDE.md phase order).
+Status: **approved by the user (2026-10-21).** Firmware may start after the risk review (section 15) and test plan are done, following the CLAUDE.md phase order. Open gates: main page layout and the Phase 4 graph page (11.2), to be decided before their coding starts. Items still marked **(proposed)** are not yet confirmed, but are not blocking.
 Inputs: [requirements.md](./requirements.md), [decisions.md](./decisions.md), [requirements-input.md](./requirements-input.md).
 
 Items marked **(proposed)** are Claude's recommendations. Questions Q1–Q8 (section 12) are answered and recorded in requirements.md and decisions.md (D-33, D-34 and the D-24 to D-32 updates).
@@ -438,7 +438,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
-Layout gate (user decision): the main page layout and the Phase 4 graph page design are not decided yet. Both need a discussion of the page design before the related phase's coding starts. The main page is a candidate for a status-only page, with Exit and reboot moved to a System page. The JSON status endpoint (11.3) fields are fixed once the layout is agreed.
+Layout gate (user decision): the main page layout and the Phase 4 graph page design are not decided yet. Both need a discussion of the page design before the related phase's coding starts. The user prefers the simple matrix clock style, so the main page should stay uncluttered (for example, Exit and reboot moved to a System page). The JSON status endpoint (11.3) fields are fixed once the layout is agreed.
 
 ### 11.3 Alarm list on the main page (proposed, pending approval)
 
