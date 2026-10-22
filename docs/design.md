@@ -29,7 +29,7 @@ Pins used:
 | MOSFET gate | 36 | 150 Ω series, 10 kΩ gate-to-source pull-down. IRLZ44N low-side. |
 | Blue cooling LED | none | in the MOSFET drain circuit, lit whenever the MOSFET conducts (D-08) |
 | DS18B20 data | 6 | 4.7 kΩ pull-up to 3.3 V (D-05) |
-| ACS712 OUT | 1 (ADC1_0) | 10k/20k divider, ratio 1.5 |
+| ACS712 OUT | 1 (ADC1_0) | 10k/20k divider, ratio 1.5. Sensor in the 12 V input feed, so it reads total project current (D-66). |
 | 12 V sense | 2 (ADC1_1) | 100k/10k divider, ratio 11 |
 | I2C SDA / SCL | 33 / 35 | DS3231 at 0x68. Module EEPROM at 0x57 is not used. |
 
@@ -298,7 +298,7 @@ The nominal divider ratios in section 1 are nominal resistor values. The actual 
 | Channel | Nominal | Calibrated by |
 |---|---|---|
 | 12 V | divider ratio 11 applied to the ADC voltage | two multimeter readings at different voltages |
-| Current | (mV − 2500) / 185 mV/A, with the ACS712 nominal values | two points: 0 A (load OFF) and a known load (12 V bulb) |
+| Current | (mV − 2500) / 185 mV/A, with the ACS712 nominal values. Measures total project current (D-66). | two points: 0 A (load OFF) and a known load (12 V bulb), with the DMM in series in the same feed |
 | Temperature | DS18B20 reading | the single offset in 8.1 (`tempOffset`) |
 
 - Defaults: gain 1.0, offset 0.
