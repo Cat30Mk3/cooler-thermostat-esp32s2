@@ -184,9 +184,9 @@ Manual mode does not override rows 1–5. A manual ON request cannot run the coo
 
 | Sensor | Invalid when | Action |
 |---|---|---|
-| DS18B20 | CRC error, disconnected (−127), power-on value (85), out of range (< −55 or > 125 °C), or no read for 10 s | Count consecutive bad reads. At 10: sensor fault. Any valid read clears the count and the fault. |
+| DS18B20 | CRC error, disconnected (−127), power-on value (85), out of range (< −55 or > 125 °C), or no response | Count consecutive bad reads (one read every 2 s). At 10 (about 20 s): sensor fault. Any valid read clears the count and the fault. (Decision Q-T4.) |
 | 12 V divider | Outside 6–16 V | Voltage sensor fault. Cooler OFF (row 3). |
-| ACS712 | Not used for control. Current outside −1 to 7 A is logged as invalid. | Logged only. No alarm. |
+| ACS712 | Not used for control. Current outside −5.0 to 5.0 A is logged as invalid (D-45, decision Q-T1). | Logged only. No alarm. |
 | DS3231 | I2C NACK or time before 2024-01-01 | Clock fault alarm. Logging writes records flagged "clock invalid". |
 
 **Stuck sensor (deliberate omission).** No separate stuck-value detector. A stuck reading would show as failure to cool or as a temperature that never moves. The cooler cycles inside a 2 °C band, so a stuck-value rule has a high false-alarm risk. Failure to cool covers the realistic case. To review in the risk review.
@@ -311,6 +311,7 @@ The nominal divider ratios in section 1 are nominal resistor values. The actual 
 
 A compile-time `TEST_BUILD` flag in Globals (decided):
 - Widened ranges for the setpoints and hard limits (numbers in Globals), so the cooler can be tested with the DS18B20 near ambient. For example, a low hard limit down to −10 °C and a high hard limit up to 40 °C.
+- Serial `wdt-hang`: stops feeding the hardware watchdog so the reset path can be tested (Q-T3). Test build only.
 - Serial `lvc-sim <volts>`: replaces the 12 V value used only for the low-voltage lockout comparison. The serial status shows `SIM`, and the log flag in bit 12 (section 9.1) is set during the simulation.
 - The LVC simulation and widened ranges are excluded from release builds by the preprocessor. A test build must not be used as a field image. Its version string contains `TEST`, and the OTA check in section 16 must refuse such images (proposed).
 - Release limits in section 8.1 apply unchanged to the release build.

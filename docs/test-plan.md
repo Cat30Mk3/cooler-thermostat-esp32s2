@@ -1,6 +1,6 @@
 # Cooler Thermostat Test Plan
 
-Status: **draft, awaiting approval** (design section 17 gate: the risk review and test plan must be approved before Phase 1 firmware).
+Status: **decisions Q-T1 to Q-T4 recorded (section 8). Awaiting your approval to start Phase 1 firmware.**
 Inputs: [design.md](./design.md) (sections 4–10, 13, 15), [requirements.md](./requirements.md), [requirements-input.md](./requirements-input.md) (section 15 acceptance).
 
 ---
@@ -64,7 +64,7 @@ Tests that need widened limits or the LVC simulation use the `TEST_BUILD` image.
 | N1-21 | Settings 8.1 | Each rule in 8.1: minSet ≥ lowHard + 1.0, maxSet ≤ highHard − 1.0, maxSet ≥ minSet + 1.0, lvcRestore ≥ lvcCut + 0.5, offset within ±3.0 in 0.1 steps. Invalid value on load. | Every violation rejected on save. On load: default value used and boot warning set. |
 | N1-22 | Calibration 8.5 | Two-point gain and offset; `corrected = gain × nominal + offset`; defaults (gain 1.0, offset 0) | correct gain and offset to 0.001. Defaults leave values unchanged. |
 | N1-23 | Calibration 8.5 | Current `(mV − zero) / 185` with zero 2525 mV | 0 A at zero. Sign correct at both sides. |
-| N1-24 | Faults 5 | Current out-of-range limit | **pending decision Q-T1** (see section 8). |
+| N1-24 | Faults 5 | Current out-of-range limit: −5.0 to 5.0 A is valid, outside is logged invalid | Decision D-47. Test: 5.0 A valid, 5.1 A and −5.1 A invalid. |
 | N1-25 | Scheduler 3 | Task periods, and millis wrap at 2^32 | each task runs at its period and not more often. Elapsed-time comparison stays correct across the wrap. |
 
 ### 1.2 Compile checks
@@ -96,7 +96,7 @@ Use the release build unless the method says TEST build.
 | B1-14 | Factory reset | Serial `factory-reset`. Test three inputs: `no`, Enter, then `RESET`. | `no` and Enter cancel with no change. `RESET` restores defaults (A17), keeps calibration and clock time, and reboots. |
 | B1-15 | Calibration | Serial `cal`. 12 V: PSU at 11.0, 12.0 and 13.0 V against the meter. Current: 0 A, then the 12 V bulb (about 1.75 A) on the 20 A meter range. | 12 V corrected reading within ±0.05 V of the meter at all three points. Current within ±0.1 A of the meter at 0 A and at the bulb. (The bulb point is for calibration; see risk 9.) |
 | B1-16 | Temperature offset | Set offset +1.0 °C by serial, compare with the reference thermometer, then reset to 0.0. | Displayed temperature changes by 1.0 °C ±0.1 °C. |
-| B1-17 | Watchdog reset | TEST build, `wdt-hang` (**proposed command, decision Q-T3**). | Reset within 10 s. Reset reason printed at boot. Gate reads low during and after the reset. Cooler resumes only per precedence. |
+| B1-17 | Watchdog reset | TEST build, `wdt-hang` (TEST-build-only serial command, D-49). | Reset within 10 s. Reset reason printed at boot. Gate reads low during and after the reset. Cooler resumes only per precedence. |
 | B1-18 | Supply dip (brownout characterisation) | Cooler ON. Dip the PSU feeding the buck from 12 V to 8 V for 100 ms, then 1 s, then 3 s. | Any reset: output OFF during it, reset reason printed, no boot loop. Record the dip depth and duration at which a reset first happens. |
 | B1-19 | Power loss while ON | Cooler ON. Remove 12 V. Restore after 10 s. | Output OFF while unpowered. After restore, output follows precedence (AUTO starts OFF unless ≥ max). |
 | B1-20 | Soak, watchdog stability | 1 h with the cooler cycling and sensors connected. | No unexpected reset. |
@@ -216,7 +216,7 @@ Use the release build unless the method says TEST build.
 
 | ID | Requirement | Method | Pass criterion |
 |---|---|---|---|
-| A-1 | Holds 4.0 °C ± 1.0 °C for 24 h at 25 °C ambient with 10 door openings | Cooler in its enclosure, 24 h, 10 door openings. Reference thermometer logged alongside the DS18B20. Run after Phase 2. | **Pass criterion pending decision Q-T2** (section 8). |
+| A-1 | Holds 4.0 °C ± 1.0 °C for 24 h at 25 °C ambient with 10 door openings | Cooler in its enclosure, 24 h, 10 door openings. Reference thermometer logged alongside the DS18B20. Run after Phase 2. | Readings stay between 3.0 and 5.0 °C, except door-opening excursions that return to 3.0–5.0 °C within 30 min (D-48). |
 | A-2 | Reliable real-time temperature display and setting of adjustable variables | Main page values against the reference thermometer and the meter over 1 h. | Temperature within ±0.5 °C of the reference. 12 V within ±0.05 V of the meter. Settings accepted and persisted (B2-07). |
 | A-3 | Reliable monitoring of data logging with graphics | B4-01 to B4-04. | As in section 4.2. |
 | A-4 | Reliable Captive Portal access | Ten connect, login and disconnect cycles from one phone. | All ten succeed. |
@@ -235,11 +235,11 @@ Before any field installation: release build (no `TEST_BUILD`), OTA image check 
 
 ---
 
-## 8. Decisions needed before Phase 1 firmware
+## 8. Decisions (resolved 2026-10-21)
 
-| Q | Topic | Question | Default |
+| Q | Topic | Decision | Log |
 |---|---|---|---|
-| Q-T1 | Current out-of-range limit | Two conflicting values are recorded. Design section 5 says current outside **−1 to 7 A** is logged as invalid. Decision D-45 says the out-of-range limit is **5.0 A**. Which applies? | 5.0 A (D-45, the recorded decision). Section 5 would be corrected to match. |
-| Q-T2 | Pass criterion for A-1 | Strict: every reading between 3.0 and 5.0 °C for 24 h. Or: readings between 3.0 and 5.0 °C, except door-opening excursions that return to 5.0 °C within a set time. If excursions are allowed, what is the return time? | Allow door-opening excursions that return within 30 min. |
-| Q-T3 | Watchdog test command | Add a TEST-build-only serial command `wdt-hang` (stops feeding the watchdog) to test B1-17. This adds one command to design 8.6. | Yes, TEST build only. |
-| Q-T4 | Sensor fault timing | Design 4.2 says "10 consecutive bad reads". Design 5 also says "no read for 10 s". With a 2 s read rate, 10 consecutive reads take about 20 s. Use 10 consecutive bad reads (about 20 s), and treat a read with no response as a bad read? | Yes, 10 consecutive bad reads. Tests B1-04 use a 25 s window. |
+| Q-T1 | Current out-of-range limit | −5.0 to 5.0 A is valid. Outside is logged invalid. Design 5 corrected. | D-47 |
+| Q-T2 | 24 h acceptance (A-1) | Excursions for door openings are allowed if they return within 30 min. Other readings stay 3.0–5.0 °C. | D-48 |
+| Q-T3 | Watchdog test command | `wdt-hang` added, TEST build only. Design 8.6 updated. | D-49 |
+| Q-T4 | Sensor fault timing | 10 consecutive bad reads (about 20 s at a 2 s period). No-response reads count as bad. Design 4.2 and 5 aligned. | D-50 |
