@@ -5,7 +5,7 @@
 
 namespace analog_inputs {
 
-// 12 V sense uses 6 dB attenuation (D-45). The ACS712 channel uses 11 dB.
+// 12 V divider uses 6 dB (finer steps). ACS712 output uses 11 dB (wider range). See D-65.
 void begin();
 
 // Mean of cfg::kAdcSamples calibrated readings on pin, in millivolts at the pin.
