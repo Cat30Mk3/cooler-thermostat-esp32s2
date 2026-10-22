@@ -1,6 +1,6 @@
 # Cooler Thermostat Test Plan
 
-Status: **decisions Q-T1 to Q-T4 recorded (section 8). Awaiting your approval to start Phase 1 firmware.**
+Status: **decisions Q-T1 to Q-T4 recorded (section 8). Q-T5 and Q-T6 answered 2026-10-22 (section 9), proposed changes await your approval before Phase 1 firmware.**
 Inputs: [design.md](./design.md) (sections 4–10, 13, 15), [requirements.md](./requirements.md), [requirements-input.md](./requirements-input.md) (section 15 acceptance).
 
 ---
@@ -24,10 +24,23 @@ Test IDs: `N` = native unit test, `B` = bench test on the board, `A` = requireme
 
 - Digital multimeter: DCV at 0.001 V resolution, DCA on the 20 A range.
 - Reference thermometer (for DS18B20 cross-checks).
-- Bench PSU (for the low-voltage and dip tests). The user's 12 V boat supply is not used for these tests.
-- 12 V bulb (about 21 W, about 1.75 A) for the third ACS712 point (optional, see B1-15).
+- Bench supplies (see the supply mapping below), plus a 24 Ah lead-acid battery for the inrush test B1-07 (Q-T5).
+- 12 V lamps, 1–2 A each, for the ACS712 second point (see B1-15). The user is sourcing them (2026-10-22).
 - Ice water, and a container of warm water (for threshold tests).
 - USB serial monitor (baud rate as set in `platformio.ini`).
+
+### Supply mapping (revised 2026-10-22)
+
+| Supply | Limit | Used for | Not used for |
+|---|---|---|---|
+| Variable 1 A bench PSU | 1 A, adjustable | ESP32, buck and 12 V sense tests with the cooler and lamp disconnected: B1-04, B1-05, B1-06, B1-08, B1-11, B1-15 (11.0 V point) | Any load on the MOSFET (cooler 3.85 A, lamp 1–2 A) |
+| High-power variable bench PSU | Not available (user, 2026-10-22). | None | — |
+| 12 V lead-acid battery, 24 Ah (user to confirm voltage rating) | Battery, not a regulated supply. Lowest reading drifts with state of charge. | Inrush dip source for B1-07 (Q-T5). Cooler load only, with a fuse in each battery lead. | Any test that needs a set voltage |
+| Fixed 12.8 V, 3 A | 3 A | Lamp load for the ACS712 second point (B1-15), brownout test (B1-18), persistence test (B1-13) | Cooler (3.85 A is above the 3 A limit) |
+| Fixed 13.8 V, 10 A | 10 A | Cooler load tests: B1-03, B1-19, B1-20 | Dip or variable-voltage tests (fixed output) |
+| Adjustable 5 V buck (LM2596) | Adjustable output | Lowers the 5 V rail for the brownout test (B1-18) | Not a 12 V source |
+
+Fixed supplies cannot make a voltage dip, so the 12 V dip test (old B1-18) is replaced by a 5 V rail test. The battery is the only source that dips under the cooler's inrush, so B1-07 uses it (Q-T5). Variable-voltage tests under the cooler load are not possible, because there is no high-power variable PSU (Q-T6).
 
 ### Test build (design 8.6)
 
@@ -36,6 +49,39 @@ Tests that need widened limits or the LVC simulation use the `TEST_BUILD` image.
 ---
 
 ## 1. Phase 1: control, safety, settings and serial
+
+### 1.0 Native test method and test code
+
+Native tests run on the PC under PlatformIO's `native` environment with Unity. They compile only the pure modules. No test touches Arduino, GPIO, I2C or the real clock. Each test passes its inputs and the current time as arguments, then checks the outputs with `TEST_ASSERT_*`.
+
+**Where the test code goes (proposed; created in the Phase 1 build, not written yet):**
+
+| Location | Contents | Nature of the code |
+|---|---|---|
+| `lib/Interfaces/` | `ISensor.h`, `IActuator.h`, `IClock.h`, `IFileStore.h` | Abstract headers only. No tests of their own. |
+| `lib/Control/`, `lib/Faults/`, `lib/AlarmLed/`, `lib/Settings/`, `lib/Calibration/`, `lib/Scheduler/` | Pure logic (Phase 1) | Code under test. No Arduino calls, no globals. |
+| `lib/Energy/`, `lib/LogStore/` | Pure logic (Phases 3–4) | Code under test. LogStore reads and writes through `IFileStore`. |
+| `lib/TestFakes/` | `FakeClock` (test sets the time), `FakeSensor` (queue of scripted readings), `FakeActuator` (records the last output command), `MemFileStore` (file in RAM) | Test doubles. Used only from `test/`. |
+| `test/test_<module>/` | One `.cpp` per module, with `setUp`/`tearDown` and `RUN_TEST` calls | Unity test functions. This is the test code. |
+| `src/hw/` | DS18B20 read, DS3231 read and write, ADC reads, GPIO output, LED drive, NVS settings store | Hardware adapters. Not compiled in `native`. Tested only on the bench (section 1.3). |
+| `platformio.ini`, `[env:native]` | `platform = native`, `test_build_src = no`, source filter limited to `lib/` | Build config. Run with `pio test -e native`. |
+
+The `native` environment needs a host C++ compiler. The first build on this PC will confirm it.
+
+**Test method by group.** Each test in section 1.1 uses the method for its group:
+
+| Group | Tests | Method | Check |
+|---|---|---|---|
+| Hysteresis | N1-01 to N1-04 | Feed temperatures one step at a time (1 s apart) with the previous output state. N1-04 is a boot call with no previous state (output starts OFF). | Output state after each step |
+| Precedence | N1-05 to N1-09 | Table-driven. Each row sets one condition true and the others false. Then repeat with all lower rows also true. | Output and the alarm chosen by the table |
+| Low-voltage lockout | N1-10 to N1-12 | Feed 11.4 V once per second. Record the second when the trip flag rises. Repeat for the restore at 12.5 V. Test 11.5 V exactly, expecting no trip. | Trip at 10 s, not 9 s |
+| Sensor and 12 V validity | N1-13 to N1-15 | Feed a sequence of reads (value or CRC error) into the fault counter. Test each bad class. For 12 V, feed the boundary values. | Fault flag and count after each read |
+| High-temperature and failure-to-cool timers | N1-16, N1-17 | Step time in 1 s increments with a scripted temperature trace. N1-16: 6.1 °C for 1799 s, then for 1800 s. N1-17: cooler ON, no 0.5 °C fall for 3600 s. Separate traces: a 0.5 °C fall at 3540 s, and cooler OFF. | Alarm at the right second |
+| Clock | N1-18 | Feed a clock year of 2023, then 2024. | Clock fault flag |
+| AlarmLed | N1-19, N1-20 | Call the pattern function with a fixed alarm mask. Sample the LED state every 50 ms over 5 s and compare with the expected timeline. For N1-20, build the list and the code from the same mask. | LED on/off timeline. List equals code list. |
+| Settings | N1-21 | Call the validation function with each rule violated in turn. For load-on-boot, put invalid bytes in `MemFileStore`. | Rejected value, default used, warning set |
+| Calibration and current | N1-22 to N1-24 | Known inputs with known outputs, using the design values. | Result within 0.001 |
+| Scheduler | N1-25 | Start the fake millis at 0xFFFFFFF0 and step 1 ms at a time. Count task runs over 60 s. | Runs at each period, none extra, no error at the wrap |
 
 ### 1.1 Native unit tests (pure logic: Control, Faults, AlarmLed, Settings, Scheduler)
 
@@ -82,11 +128,11 @@ Use the release build unless the method says TEST build.
 |---|---|---|---|
 | B1-01 | Gate at power-up, no firmware | Power the board with no firmware drive. Measure gate-to-source with the multimeter in the first 1 s. | ≤ 0.1 V. Closes risk 4 in design section 15. |
 | B1-02 | Serial status and heartbeat | Watch the serial status line for 1 min. Watch the built-in LED. | Status line every 5 s with temperature, 12 V, current and output state. LED toggles every 500 ms. |
-| B1-03 | Hysteresis cycle | TEST build with setpoints max 24.0 °C and min 22.0 °C at about 25 °C ambient. Log transitions. Check the sensor against the reference thermometer. | Output ON when reading ≥ 24.0 °C and OFF when ≤ 22.0 °C. Each transition within 1 s of the threshold. Sensor within 0.5 °C of the reference. Blue LED follows the output. |
+| B1-03 | Hysteresis cycle | TEST build, fixed 13.8 V 10 A supply with the cooler connected. Setpoints max 24.0 °C and min 22.0 °C at about 25 °C ambient. Log transitions. Check the sensor against the reference thermometer. | Output ON when reading ≥ 24.0 °C and OFF when ≤ 22.0 °C. Each transition within 1 s of the threshold. Sensor within 0.5 °C of the reference. Blue LED follows the output. |
 | B1-04 | Sensor fault | Release build with defaults. Unplug the DS18B20. Reconnect after 60 s. | Output OFF within 25 s, red LED shows code 1. Alarm clears within 25 s of reconnect. |
-| B1-05 | Low-voltage lockout (real) | Set the bench PSU to 11.0 V. Put MANUAL ON, then back to AUTO at 5 °C. Raise the PSU to 12.6 V after 30 s. | Output OFF after 10 s at 11.0 V, code 2. Output stays OFF while MANUAL ON is set. Restores after 10 s at 12.6 V. |
+| B1-05 | Low-voltage lockout (real) | Supply: variable 1 A PSU with the cooler and lamp disconnected. Set 12.6 V and MANUAL ON. Set 11.0 V and time the trip. Then set 12.6 V and time the restore. | Output OFF 10 s (±1 s) after 11.0 V, code 2 shown. Output stays OFF while MANUAL ON is set (lockout has precedence). Restores 10 s (±1 s) after 12.6 V, and then returns to ON (MANUAL ON). |
 | B1-06 | Low-voltage lockout (simulated) | TEST build, `lvc-sim 11.0`, then `lvc-sim 12.6`. | Same results as B1-05. Status shows `SIM`. |
-| B1-07 | Inrush dip does not trip | Cycle the cooler ON and OFF 20 times with 12 V supply normal. Watch the lockout flag. | No lockout in 20 starts. Dip of 11.25–11.37 V does not trip. |
+| B1-07 | Inrush dip does not trip | Supply: 24 Ah lead-acid battery (fully charged, rest voltage checked with the DCV meter before each start), cooler connected, through a fuse in each battery lead. Cycle ON and OFF 5 times (proposed). At each start, record the lowest 12 V reading from the serial status and the battery rest voltage. | No lockout in the 5 starts. Lowest reading recorded and compared with the real 11.25–11.37 V dip. Dip depth depends on charge, so the result is qualitative (see Q-T5). |
 | B1-08 | Low hard limit | Release build. Sensor in ice water (about 0 °C), MANUAL ON. | Output OFF, code 3, within 10 s. Stays OFF while the sensor is below 1.0 °C. Clears above 1.0 °C. |
 | B1-09 | High temperature alarm | TEST build with highHard 22.0 °C. Sensor at about 25 °C, MANUAL OFF. Hold for 30 min. | Code 4 at 30 min ±1 min. Output state unchanged (OFF). |
 | B1-10 | Failure to cool | **Method to agree with the user.** Needs a load the TEC cannot cool within 60 min. Unit test N1-17 is the primary test for this phase. | Alarm at 60 min without a 0.5 °C fall. Status: Not tested on hardware until a method is agreed. |
@@ -94,12 +140,12 @@ Use the release build unless the method says TEST build.
 | B1-12 | Clock fault | Disconnect the DS3231 SDA wire for 30 s, then reconnect. | Code 6 within 2 s. Clears after reconnect. No watchdog reset. |
 | B1-13 | Settings persist | Set min, max, LVC cut and restore, mode MANUAL, manual ON, time zone and offset by serial. Save. Remove 12 V and 5 V. Restore power. Read values with `get`. Repeat 5 times. | Every value identical after every cycle. Mode and manual state resume (A2). |
 | B1-14 | Factory reset | Serial `factory-reset`. Test three inputs: `no`, Enter, then `RESET`. | `no` and Enter cancel with no change. `RESET` restores defaults (A17), keeps calibration and clock time, and reboots. |
-| B1-15 | Calibration | Serial `cal`. 12 V: PSU at 11.0, 12.0 and 13.0 V against the meter. Current: 0 A, then the 12 V bulb (about 1.75 A) on the 20 A meter range. | 12 V corrected reading within ±0.05 V of the meter at all three points. Current within ±0.1 A of the meter at 0 A and at the bulb. (The bulb point is for calibration; see risk 9.) |
+| B1-15 | Calibration | Serial `cal`. 12 V points: 11.0 V (variable 1 A PSU, no load), 12.8 V and 13.8 V (fixed supplies), each checked on the DCV meter. Current points: 0 A (lamp disconnected), then a 12 V lamp (1–2 A) on the 12.8 V 3 A supply, through the MOSFET path, read on the 20 A meter in series. | 12 V corrected reading within ±0.05 V of the meter at all three points. Current within ±0.1 A of the meter at 0 A and at the lamp. The lamp point is a linearity check (risk 9). |
 | B1-16 | Temperature offset | Set offset +1.0 °C by serial, compare with the reference thermometer, then reset to 0.0. | Displayed temperature changes by 1.0 °C ±0.1 °C. |
 | B1-17 | Watchdog reset | TEST build, `wdt-hang` (TEST-build-only serial command, D-49). | Reset within 10 s. Reset reason printed at boot. Gate reads low during and after the reset. Cooler resumes only per precedence. |
-| B1-18 | Supply dip (brownout characterisation) | Cooler ON. Dip the PSU feeding the buck from 12 V to 8 V for 100 ms, then 1 s, then 3 s. | Any reset: output OFF during it, reset reason printed, no boot loop. Record the dip depth and duration at which a reset first happens. |
-| B1-19 | Power loss while ON | Cooler ON. Remove 12 V. Restore after 10 s. | Output OFF while unpowered. After restore, output follows precedence (AUTO starts OFF unless ≥ max). |
-| B1-20 | Soak, watchdog stability | 1 h with the cooler cycling and sensors connected. | No unexpected reset. |
+| B1-18 | Supply dip (brownout characterisation) | Brownout on the 5 V rail, using the adjustable buck. Supply: fixed 12.8 V, 3 A. MANUAL ON with the lamp load. Lower the buck output in 0.1 V steps from 5.0 V, holding 30 s at each step, and watch the serial status for a reset. 12 V dips are not reproduced (fixed supplies cannot dip, and the 1 A PSU has too little current for the cooler). | No boot loop at any level. At the reset level: output OFF and reset reason printed. Record the lowest 5 V with no reset. |
+| B1-19 | Power loss while ON | Supply: fixed 13.8 V, 10 A, cooler connected. Cooler ON. Switch the supply off for 10 s, then on. | Output OFF while unpowered. After restore, output follows precedence (AUTO starts OFF unless ≥ max). |
+| B1-20 | Soak, watchdog stability | Supply: fixed 13.8 V, 10 A, cooler connected. 1 h of cycling in AUTO with sensors connected. | No unexpected reset. |
 
 ### 1.4 Phase 1 limits to report
 
@@ -107,6 +153,9 @@ Use the release build unless the method says TEST build.
 - The brownout threshold value is not checked from the TRM. B1-18 measures the behaviour only.
 - Invalid stored settings on boot (N1-21) are unit tested only. Not tested on hardware.
 - Failure to cool (B1-10) is unit tested only until a method is agreed.
+- B1-07 uses a lead-acid battery, so the inrush dip depth varies with state of charge. The result is qualitative (Q-T5).
+- Low-voltage lockout under the cooler load is not tested on the board. B1-05 and B1-06 run with no MOSFET load, and there is no high-power variable PSU to hold a voltage under load (Q-T6).
+- 12 V brownout is not tested on the board. B1-18 uses the 5 V rail instead.
 
 ---
 
@@ -243,3 +292,10 @@ Before any field installation: release build (no `TEST_BUILD`), OTA image check 
 | Q-T2 | 24 h acceptance (A-1) | Excursions for door openings are allowed if they return within 30 min. Other readings stay 3.0–5.0 °C. | D-48 |
 | Q-T3 | Watchdog test command | `wdt-hang` added, TEST build only. Design 8.6 updated. | D-49 |
 | Q-T4 | Sensor fault timing | 10 consecutive bad reads (about 20 s at a 2 s period). No-response reads count as bad. Design 4.2 and 5 aligned. | D-50 |
+
+## 9. Open questions from the 2026-10-22 review
+
+| Q | Topic | Question | Default if unanswered |
+|---|---|---|---|
+| Q-T5 | Battery inrush dip (B1-07) | **Answered 2026-10-22:** the user has a 24 Ah lead-acid battery for bench tests. Purpose: the boat battery dips to 11.25–11.37 V at cooler switch-on. A fixed 13.8 V supply does not dip, so it cannot test the LVC debounce against that dip. The small battery has higher internal resistance, so it should dip at switch-on and give a closer test. **Proposed:** B1-07 uses the battery (see B1-07), with a fuse in each lead. Its dip depth depends on charge, so the result is qualitative. | Proposed. Awaiting approval. |
+| Q-T6 | High-power variable PSU | **Answered 2026-10-22:** the user has no high-power variable PSU. Only the 1 A variable 0–25 V bench supply is available. **Proposed:** variable-voltage tests under the cooler load are dropped. LVC under load is covered by unit tests and the no-load bench tests (B1-05, B1-06). It is listed as not tested on hardware. | Proposed. Awaiting approval. |
