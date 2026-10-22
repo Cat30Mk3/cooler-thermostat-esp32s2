@@ -1,0 +1,65 @@
+#pragma once
+// Shared live state for the hardware layer. Owned by main.cpp and passed by reference
+// to the serial console. Holds RAM copies of settings and calibration, the latest
+// readings, and the output of the last control step.
+
+#include <RTClib.h>
+
+#include "calibration.h"
+#include "control.h"
+#include "settings.h"
+
+namespace app {
+
+// One calibration point: the uncorrected (nominal) reading and the value the user
+// measured with a reference meter or known load.
+struct CalPoint {
+  bool set;
+  float nominal;
+  float reference;
+};
+
+struct Live {
+  // Settings and calibration in RAM. Saved only by the serial save and cal save commands.
+  settings::Values settings;
+  bool settingsLoaded;
+  bool bootWarning;  // a stored value was defaulted at boot
+  calibration::Linear voltCal;
+  calibration::Linear ampCal;
+  CalPoint volt1;
+  CalPoint volt2;
+  CalPoint amp1;
+  CalPoint amp2;
+  bool voltFitReady;
+  calibration::Linear voltFit;
+  bool ampFitReady;
+  calibration::Linear ampFit;
+
+  // Readings
+  float rawTempC;
+  float tempC;  // corrected, last good value
+  bool haveGoodTemp;
+  bool sensorFault;
+  float voltNominal;  // uncorrected, used for calibration
+  float ampNominal;
+  float volts;  // corrected
+  float amps;
+  bool voltsValid;
+  bool ampsValid;
+  bool clockPresent;
+  bool clockChecked;
+  bool clockValid;
+  DateTime clockNow;
+
+  // Control
+  bool bootDone;
+  bool coolerOn;
+  control::Output out;
+
+  // Test build only (serial commands wdt-hang and lvc-sim)
+  bool wdtHang;
+  bool simActive;
+  float simVolts;
+};
+
+}  // namespace app

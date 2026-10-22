@@ -1,11 +1,165 @@
+// Phase 1 firmware: boot sequence (design 6.2), periodic tasks (design 3) and the
+// control loop. Hardware access lives in src/hw; the control logic is in lib/Control.
+
 #include <Arduino.h>
+#include <Wire.h>
+
+#include "alarm_led.h"
+#include "calibration.h"
+#include "config.h"
+#include "control.h"
+#include "faults.h"
+#include "hw/analog_inputs.h"
+#include "hw/app_state.h"
+#include "hw/board_io.h"
+#include "hw/clock_rtc.h"
+#include "hw/nvs_store.h"
+#include "hw/serial_cli.h"
+#include "hw/temp_sensor.h"
+#include "scheduler.h"
+#include "settings.h"
+
+namespace {
+
+app::Live g_live{};
+NvsStore g_store;
+ClockRtc g_clock;
+TempSensor g_sensor;
+control::Controller g_controller;
+serial_cli::Console g_console(g_live, g_store, g_clock);
+
+scheduler::PeriodicTask g_adcTask(cfg::kAdcPeriodMs, 0);
+scheduler::PeriodicTask g_clockTask(cfg::kClockPeriodMs, 0);
+scheduler::PeriodicTask g_controlTask(cfg::kControlPeriodMs, 0);
+scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
+scheduler::PeriodicTask g_heartbeatTask(cfg::kHeartbeatPeriodMs, 0);
+scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
+bool g_heartbeatOn = false;
+
+control::Settings controlSettings(const settings::Values& s) {
+  return control::Settings{s.minSetC, s.maxSetC, s.lowHardC, s.highHardC,
+                           s.lvcCutV, s.lvcRestoreV, s.manualMode, s.manualOn};
+}
+
+void updateClock() {
+  g_live.clockPresent = g_clock.present();
+  g_live.clockValid = false;
+  DateTime t;
+  if (g_clock.read(t)) {
+    g_live.clockNow = t;
+    g_live.clockValid = faults::isClockValid(t.year());
+  }
+}
+
+void updateAnalog() {
+  const float voltMv = analog_inputs::meanMv(cfg::kPinVoltage12);
+  g_live.voltNominal = voltMv / 1000.0f * cfg::kVoltageDivider;
+  g_live.volts = calibration::apply(g_live.voltCal, g_live.voltNominal);
+  g_live.voltsValid = faults::isVoltsValid(g_live.volts);
+
+  const float acsMv = analog_inputs::meanMv(cfg::kPinAcsCurrent);
+  g_live.ampNominal = calibration::currentFromSensorMv(acsMv * cfg::kAcsDivider, cfg::kAcsZeroNominalMv);
+  g_live.amps = calibration::apply(g_live.ampCal, g_live.ampNominal);
+  g_live.ampsValid = faults::isCurrentValid(g_live.amps);
+
+#ifdef TEST_BUILD
+  if (g_live.simActive) {
+    g_live.volts = g_live.simVolts;
+    g_live.voltsValid = true;
+  }
+#endif
+}
+
+void serviceSensor(uint32_t nowMs) {
+  if (!g_sensor.service(nowMs)) return;
+  g_live.rawTempC = g_sensor.lastRawC();
+  if (g_sensor.lastValid()) {
+    g_live.tempC = g_live.rawTempC + g_live.settings.tempOffsetC;
+    g_live.haveGoodTemp = true;
+  }
+  g_live.sensorFault = g_sensor.faulted();
+}
+
+void runControl(uint32_t nowMs) {
+  if (!g_live.bootDone && g_live.settingsLoaded && g_live.clockChecked &&
+      (g_live.haveGoodTemp || g_live.sensorFault)) {
+    g_live.bootDone = true;
+    Serial.println("Boot checks complete; control active");
+  }
+
+  control::Inputs in{};
+  in.tempC = g_live.tempC;
+  in.sensorFault = g_live.sensorFault;
+  in.volts = g_live.volts;
+  in.voltsValid = g_live.voltsValid;
+  in.clockValid = g_live.clockValid;
+  in.nowS = nowMs / 1000u;
+  in.bootDone = g_live.bootDone;
+  in.settings = controlSettings(g_live.settings);
+
+  g_live.out = g_controller.step(in);
+  g_live.coolerOn = g_live.out.coolerOn;
+  board_io::setCooler(g_live.coolerOn);
+}
+
+}  // namespace
 
 void setup() {
-    Serial.begin(115200);
-    delay(500);
-    Serial.println("Project template initialized.");
+  // Gate LOW before anything else (design 6.2).
+  board_io::driveSafeOutputs();
+  Serial.begin(115200);
+  const uint32_t t0 = millis();
+  while (!Serial && millis() - t0 < cfg::kSerialWaitMs) delay(10);
+  board_io::startWatchdog();
+
+  Serial.println();
+  Serial.printf("Cooler controller %s\n", cfg::kFwVersion);
+  Serial.printf("Reset reason: %s\n", board_io::resetReasonText());
+
+  g_live.settings = settings::defaults();
+  g_live.settingsLoaded = g_store.begin();
+  if (g_live.settingsLoaded) {
+    g_live.bootWarning = settings::load(g_store, g_live.settings);
+  } else {
+    Serial.println("NVS open failed: defaults in use, control stays off");
+  }
+  if (g_live.bootWarning) {
+    Serial.println("WARNING: a stored setting was invalid; defaults in use (see get)");
+  }
+  loadCalibration(g_store, g_live.voltCal, g_live.ampCal);
+
+  Wire.begin(cfg::kPinI2cSda, cfg::kPinI2cScl);
+  g_clock.begin();
+  updateClock();
+  g_live.clockChecked = true;
+  Serial.printf("DS3231: %s\n", g_live.clockPresent ? "found" : "not found");
+
+  analog_inputs::begin();
+  g_sensor.begin();
+  board_io::attachApButton();
+
+  Serial.println("Type help for commands.");
 }
 
 void loop() {
-    // Your code here
+  const uint32_t now = millis();
+
+  if (!g_live.wdtHang) board_io::feedWatchdog();
+
+  serviceSensor(now);
+  g_console.service();
+
+  if (board_io::apButtonPressed(now)) {
+    Serial.println("AP button pressed (Phase 1: logged only; AP mode is Phase 2)");
+  }
+
+  if (g_adcTask.due(now)) updateAnalog();
+  if (g_clockTask.due(now)) updateClock();
+  if (g_controlTask.due(now)) runControl(now);
+  if (g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));
+  if (g_heartbeatTask.due(now)) {
+    g_heartbeatOn = !g_heartbeatOn;
+    board_io::setHeartbeat(g_heartbeatOn);
+  }
+  if (g_statusTask.due(now)) serial_cli::printStatus(g_live);
 }

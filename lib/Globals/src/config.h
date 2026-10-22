@@ -24,6 +24,9 @@ constexpr uint8_t kPinAcsCurrent = 1;     // ADC1_0, ACS712 OUT via divider
 constexpr uint8_t kPinVoltage12 = 2;      // ADC1_1, 12 V sense via divider
 constexpr uint8_t kPinI2cSda = 33;
 constexpr uint8_t kPinI2cScl = 35;
+constexpr uint8_t kDs3231Address = 0x68;
+constexpr uint32_t kApDebounceMs = 20;           // AP button confirm time after the edge
+constexpr uint32_t kSerialWaitMs = 3000;         // boot: longest wait for a USB serial host
 
 // ---- Dividers and sensor constants ------------------------------------------
 constexpr float kVoltageDivider = 11.0f;          // 12 V sense
@@ -94,6 +97,7 @@ constexpr uint32_t kAlarmPauseMs = 2000;
 // ---- Scheduler periods (design section 3), milliseconds ---------------------
 constexpr uint32_t kSensorRequestMs = 2000;
 constexpr uint32_t kSensorReadDelayMs = 800;     // DS18B20 conversion wait after request
+constexpr uint32_t kSensorRescanMs = 30000;      // re-search for the DS18B20 while none is known
 constexpr uint32_t kAdcPeriodMs = 250;
 constexpr uint32_t kClockPeriodMs = 1000;
 constexpr uint32_t kControlPeriodMs = 1000;
