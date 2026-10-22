@@ -1,0 +1,105 @@
+#pragma once
+// Single configuration header for pins, limits, rates and defaults.
+// Pure C++: no Arduino or ESP-IDF headers, so the native tests can compile it.
+
+#include <stdint.h>
+
+namespace cfg {
+
+// ---- Firmware identity ------------------------------------------------------
+#ifdef TEST_BUILD
+constexpr const char* kFwVersion = "0.1.0-TEST";
+#else
+constexpr const char* kFwVersion = "0.1.0";
+#endif
+
+// ---- Pins (design section 1) ------------------------------------------------
+constexpr uint8_t kPinApButton = 37;      // INPUT_PULLUP, active LOW
+constexpr uint8_t kPinHeartbeatLed = 15;  // built-in LED
+constexpr uint8_t kPinAlarmLed = 21;      // red
+constexpr uint8_t kPinApLed = 17;         // yellow
+constexpr uint8_t kPinCoolerGate = 36;    // IRLZ44N gate, 150 ohm series, 10k pull-down
+constexpr uint8_t kPinDs18b20 = 6;        // 4.7k pull-up
+constexpr uint8_t kPinAcsCurrent = 1;     // ADC1_0, ACS712 OUT via divider
+constexpr uint8_t kPinVoltage12 = 2;      // ADC1_1, 12 V sense via divider
+constexpr uint8_t kPinI2cSda = 33;
+constexpr uint8_t kPinI2cScl = 35;
+
+// ---- Dividers and sensor constants ------------------------------------------
+constexpr float kVoltageDivider = 11.0f;          // 12 V sense
+constexpr float kAcsDivider = 1.5f;               // ACS712 OUT to ADC
+constexpr float kAcsSensitivityMvPerA = 185.0f;   // nominal; measured gain differs (calibration)
+constexpr float kAcsZeroNominalMv = 2500.0f;      // nominal zero; measured zero is a calibration value
+constexpr uint8_t kAdcSamples = 16;               // averaged per ADC reading
+
+// ---- Sensor validity (design section 5) -------------------------------------
+constexpr float kTempValidMinC = -55.0f;
+constexpr float kTempValidMaxC = 125.0f;
+constexpr float kTempPowerOnC = 85.0f;
+constexpr float kTempDisconnectedC = -127.0f;
+constexpr uint8_t kSensorFaultReads = 10;         // consecutive bad reads before sensor fault
+
+// ---- 12 V and current validity ----------------------------------------------
+constexpr float kVoltsValidMin = 6.0f;            // inclusive
+constexpr float kVoltsValidMax = 16.0f;           // inclusive
+constexpr float kCurrentValidMaxA = 5.0f;         // inclusive, both signs (D-45, D-47)
+constexpr int kClockMinYear = 2024;
+
+// ---- Control (design section 4) ---------------------------------------------
+constexpr uint32_t kLvcDebounceS = 10;            // trip and restore debounce
+constexpr uint32_t kHighTempAlarmS = 1800;        // above highHard for 30 min
+constexpr uint32_t kFailToCoolS = 3600;           // cooler ON with no fall
+constexpr float kFailToCoolDropC = 0.5f;          // fall that restarts the reference
+
+// ---- Settings defaults (design section 8.1) ---------------------------------
+constexpr float kMinSetDefaultC = 3.0f;
+constexpr float kMaxSetDefaultC = 5.0f;
+constexpr float kLowHardDefaultC = 1.0f;
+constexpr float kHighHardDefaultC = 6.0f;
+constexpr float kLvcCutDefaultV = 11.5f;
+constexpr float kLvcRestoreDefaultV = 12.5f;
+constexpr uint8_t kTzIndexDefault = 1;           // Eastern, as in the matrix clock project
+constexpr uint8_t kTzIndexMax = 5;               // matrix clock table has 6 entries (0-5)
+constexpr float kTempOffsetDefaultC = 0.0f;
+constexpr float kTempOffsetLimitC = 3.0f;        // +/- limit, 0.1 steps
+
+// Cross-rule margins (design section 8.1)
+constexpr float kMinSetAboveLowHardC = 1.0f;
+constexpr float kMaxSetBelowHighHardC = 1.0f;
+constexpr float kMaxSetAboveMinSetC = 1.0f;
+constexpr float kLvcRestoreAboveCutV = 0.5f;
+
+// Release ranges (design section 8.1). minSet/maxSet/lvc ranges are proposed (not in design).
+#ifdef TEST_BUILD
+constexpr float kLowHardMinC = -10.0f;
+constexpr float kLowHardMaxC = 20.0f;
+constexpr float kHighHardMinC = 3.0f;
+constexpr float kHighHardMaxC = 40.0f;
+#else
+constexpr float kLowHardMinC = 0.0f;
+constexpr float kLowHardMaxC = 5.0f;
+constexpr float kHighHardMinC = 3.0f;
+constexpr float kHighHardMaxC = 10.0f;
+#endif
+constexpr float kSetpointMinC = -55.0f;          // minSet and maxSet, proposed: sensor range
+constexpr float kSetpointMaxC = 125.0f;
+constexpr float kLvcMinV = 10.0f;                // lvcCut 10.0-13.0 V (design 8.1); lvcRestore upper bound proposed
+constexpr float kLvcMaxV = 13.0f;
+
+// ---- Alarm LED pattern (design section 7) -----------------------------------
+constexpr uint32_t kAlarmBlinkOnMs = 250;
+constexpr uint32_t kAlarmBlinkOffMs = 250;
+constexpr uint32_t kAlarmPauseMs = 2000;
+
+// ---- Scheduler periods (design section 3), milliseconds ---------------------
+constexpr uint32_t kSensorRequestMs = 2000;
+constexpr uint32_t kSensorReadDelayMs = 800;     // DS18B20 conversion wait after request
+constexpr uint32_t kAdcPeriodMs = 250;
+constexpr uint32_t kClockPeriodMs = 1000;
+constexpr uint32_t kControlPeriodMs = 1000;
+constexpr uint32_t kAlarmLedPeriodMs = 20;
+constexpr uint32_t kHeartbeatPeriodMs = 500;
+constexpr uint32_t kSerialStatusPeriodMs = 5000;
+constexpr uint32_t kWatchdogTimeoutS = 10;
+
+}  // namespace cfg
