@@ -1,6 +1,6 @@
 # Cooler Thermostat Test Plan
 
-Status: **decisions Q-T1 to Q-T4 recorded (section 8). Q-T5 and Q-T6 answered 2026-10-22 (section 9), proposed changes await your approval before Phase 1 firmware.**
+Status: **approved 2026-10-22 as written. Decisions Q-T1 to Q-T6 recorded (D-47 to D-52). Battery: 12 V, 24 Ah lead-acid. Phase 1 firmware may start.**
 Inputs: [design.md](./design.md) (sections 4–10, 13, 15), [requirements.md](./requirements.md), [requirements-input.md](./requirements-input.md) (section 15 acceptance).
 
 ---
@@ -297,5 +297,5 @@ Before any field installation: release build (no `TEST_BUILD`), OTA image check 
 
 | Q | Topic | Question | Default if unanswered |
 |---|---|---|---|
-| Q-T5 | Battery inrush dip (B1-07) | **Answered 2026-10-22:** the user has a 24 Ah lead-acid battery for bench tests. Purpose: the boat battery dips to 11.25–11.37 V at cooler switch-on. A fixed 13.8 V supply does not dip, so it cannot test the LVC debounce against that dip. The small battery has higher internal resistance, so it should dip at switch-on and give a closer test. **Proposed:** B1-07 uses the battery (see B1-07), with a fuse in each lead. Its dip depth depends on charge, so the result is qualitative. | Proposed. Awaiting approval. |
-| Q-T6 | High-power variable PSU | **Answered 2026-10-22:** the user has no high-power variable PSU. Only the 1 A variable 0–25 V bench supply is available. **Proposed:** variable-voltage tests under the cooler load are dropped. LVC under load is covered by unit tests and the no-load bench tests (B1-05, B1-06). It is listed as not tested on hardware. | Proposed. Awaiting approval. |
+| Q-T5 | Battery inrush dip (B1-07) | **Answered 2026-10-22:** the user has a 24 Ah lead-acid battery for bench tests. Purpose: the boat battery dips to 11.25–11.37 V at cooler switch-on. A fixed 13.8 V supply does not dip, so it cannot test the LVC debounce against that dip. The small battery has higher internal resistance, so it should dip at switch-on and give a closer test. **Proposed:** B1-07 uses the battery (see B1-07), with a fuse in each lead. Its dip depth depends on charge, so the result is qualitative. | Approved 2026-10-22 (D-51). |
+| Q-T6 | High-power variable PSU | **Answered 2026-10-22:** the user has no high-power variable PSU. Only the 1 A variable 0–25 V bench supply is available. **Proposed:** variable-voltage tests under the cooler load are dropped. LVC under load is covered by unit tests and the no-load bench tests (B1-05, B1-06). It is listed as not tested on hardware. | Approved 2026-10-22 (D-52). |
