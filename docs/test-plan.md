@@ -1,6 +1,6 @@
 # Cooler Thermostat Test Plan
 
-Status: **approved 2026-10-22 as written. Decisions Q-T1 to Q-T6 recorded (D-47 to D-52). Battery: 12 V, 24 Ah lead-acid. Phase 1 firmware may start.**
+Status: **revision 2 (2026-10-22) after the user's Phase 1 review. Battery is now 12 V, 65 Ah conventional deep-cycle lead-acid. Reference thermometer is MEATER Pro/2. Native method rewritten. Awaiting user sign-off on the revisions. Decisions Q-T1 to Q-T6 (D-47 to D-52) stand, except where marked as revised.**
 Inputs: [design.md](./design.md) (sections 4–10, 13, 15), [requirements.md](./requirements.md), [requirements-input.md](./requirements-input.md) (section 15 acceptance).
 
 ---
@@ -23,8 +23,10 @@ Test IDs: `N` = native unit test, `B` = bench test on the board, `A` = requireme
 ### Equipment (user has all of this)
 
 - Digital multimeter: DCV at 0.001 V resolution, DCA on the 20 A range.
-- Reference thermometer (for DS18B20 cross-checks).
-- Bench supplies (see the supply mapping below), plus a 24 Ah lead-acid battery for the inrush test B1-07 (Q-T5).
+- Reference thermometer: MEATER Pro/2 wireless cooking probe. The user states it is certified to ±0.1 °C. The spec sheet range is not verified (see the check below). Used for DS18B20 cross-checks, offset tests (B1-16) and A-1.
+- Reference check before any temperature test: stirred ice-water slurry. Both the MEATER and the DS18B20 should read 0.0 °C within ±0.1 °C. If the MEATER does not read 0.0 °C within ±0.1 °C, do not use it as the reference for this plan. Confirm the probe's stated accuracy range against its documentation; a cooking probe is often rated for cooking temperatures, not 0–5 °C.
+- Reference placement: put the MEATER and the DS18B20 in the same water bath or the same spot, and allow 2 min to settle before comparing.
+- Bench supplies (see the supply mapping below), plus a 65 Ah lead-acid battery for the inrush test B1-07 (Q-T5, revised by Q-T7).
 - 12 V lamps, 1–2 A each, for the ACS712 second point (see B1-15). The user is sourcing them (2026-10-22).
 - Ice water, and a container of warm water (for threshold tests).
 - USB serial monitor (baud rate as set in `platformio.ini`).
@@ -35,12 +37,14 @@ Test IDs: `N` = native unit test, `B` = bench test on the board, `A` = requireme
 |---|---|---|---|
 | Variable 1 A bench PSU | 1 A, adjustable | ESP32, buck and 12 V sense tests with the cooler and lamp disconnected: B1-04, B1-05, B1-06, B1-08, B1-11, B1-15 (11.0 V point) | Any load on the MOSFET (cooler 3.85 A, lamp 1–2 A) |
 | High-power variable bench PSU | Not available (user, 2026-10-22). | None | — |
-| 12 V lead-acid battery, 24 Ah (user to confirm voltage rating) | Battery, not a regulated supply. Lowest reading drifts with state of charge. | Inrush dip source for B1-07 (Q-T5). Cooler load only, with a fuse in each battery lead. | Any test that needs a set voltage |
+| 12 V lead-acid battery, conventional deep-cycle, 65 Ah at 20 h, 120 min reserve capacity, 675 CCA at 0 °C (user, 2026-10-22) | Battery, not a regulated supply. Lowest reading drifts with state of charge. | Inrush dip source for B1-07 (Q-T5, revised by Q-T7). Cooler load only, with a fuse in each battery lead. | Any test that needs a set voltage |
 | Fixed 12.8 V, 3 A | 3 A | Lamp load for the ACS712 second point (B1-15), brownout test (B1-18), persistence test (B1-13) | Cooler (3.85 A is above the 3 A limit) |
 | Fixed 13.8 V, 10 A | 10 A | Cooler load tests: B1-03, B1-19, B1-20 | Dip or variable-voltage tests (fixed output) |
 | Adjustable 5 V buck (LM2596) | Adjustable output | Lowers the 5 V rail for the brownout test (B1-18) | Not a 12 V source |
 
-Fixed supplies cannot make a voltage dip, so the 12 V dip test (old B1-18) is replaced by a 5 V rail test. The battery is the only source that dips under the cooler's inrush, so B1-07 uses it (Q-T5). Variable-voltage tests under the cooler load are not possible, because there is no high-power variable PSU (Q-T6).
+Fixed supplies cannot make a voltage dip, so the 12 V dip test (old B1-18) is replaced by a 5 V rail test. The battery is the only source that dips under the cooler's inrush, so B1-07 uses it (Q-T5). A 65 Ah battery has lower internal resistance than the 24 Ah one, so its dip is expected to be smaller. The result stays qualitative (Q-T7). Variable-voltage tests under the cooler load are not possible, because there is no high-power variable PSU (Q-T6).
+
+**Default supply rule (added 2026-10-22):** any bench test that does not name a supply uses the 1 A variable PSU with the cooler and lamp disconnected. A test that needs the MOSFET loaded must name a supply from the table above.
 
 ### Test build (design 8.6)
 
@@ -54,19 +58,19 @@ Tests that need widened limits or the LVC simulation use the `TEST_BUILD` image.
 
 Native tests run on the PC under PlatformIO's `native` environment with Unity. They compile only the pure modules. No test touches Arduino, GPIO, I2C or the real clock. Each test passes its inputs and the current time as arguments, then checks the outputs with `TEST_ASSERT_*`.
 
-**Where the test code goes (proposed; created in the Phase 1 build, not written yet):**
+**Where the test code goes (revised 2026-10-22 to match the Phase 1 build; decisions D-53, D-54):**
 
 | Location | Contents | Nature of the code |
 |---|---|---|
-| `lib/Interfaces/` | `ISensor.h`, `IActuator.h`, `IClock.h`, `IFileStore.h` | Abstract headers only. No tests of their own. |
-| `lib/Control/`, `lib/Faults/`, `lib/AlarmLed/`, `lib/Settings/`, `lib/Calibration/`, `lib/Scheduler/` | Pure logic (Phase 1) | Code under test. No Arduino calls, no globals. |
-| `lib/Energy/`, `lib/LogStore/` | Pure logic (Phases 3–4) | Code under test. LogStore reads and writes through `IFileStore`. |
-| `lib/TestFakes/` | `FakeClock` (test sets the time), `FakeSensor` (queue of scripted readings), `FakeActuator` (records the last output command), `MemFileStore` (file in RAM) | Test doubles. Used only from `test/`. |
-| `test/test_<module>/` | One `.cpp` per module, with `setUp`/`tearDown`, a `main()` that calls `UNITY_BEGIN`, `RUN_TEST` and `UNITY_END`, and the test functions | Unity test functions. This is the test code. Each file needs its own `main()` (decision D-53). |
-| `src/hw/` | DS18B20 read, DS3231 read and write, ADC reads, GPIO output, LED drive, NVS settings store | Hardware adapters. Not compiled in `native`. Tested only on the bench (section 1.3). |
-| `platformio.ini`, `[env:native]` | `platform = native`, `test_build_src = no`, source filter limited to `lib/` | Build config. Run with `pio test -e native`. |
+| `lib/Control/`, `lib/Faults/`, `lib/AlarmLed/`, `lib/Settings/`, `lib/Calibration/`, `lib/Scheduler/` | Pure logic (Phase 1). Built: committed. | Code under test. No Arduino calls, no globals. |
+| `lib/Energy/`, `lib/LogStore/` | Pure logic (Phases 3–4). Not built yet. | Code under test. LogStore reads and writes through an abstract file interface. |
+| `lib/Globals/` (`config.h`) | Constants only | Read by the code under test. No logic. |
+| `test/test_alarm_led/`, `test_calibration/`, `test_control/`, `test_faults/`, `test_scheduler/`, `test_settings/` | One `.cpp` per module. Each has `setUp`/`tearDown` (empty where unused), a `main()` that calls `UNITY_BEGIN`, `RUN_TEST` and `UNITY_END`, and the test functions. | Unity test functions. This is the test code. Each file has its own `main()` (D-53). |
+| Fakes (inside each test file) | Fake inputs as local structs or arrays (scripted temperatures, volts, read results), and an in-RAM settings store | Test doubles. No shared `lib/Interfaces` or `lib/TestFakes` (D-54). |
+| `src/hw/` | DS18B20, DS3231, ADC, GPIO, LED, NVS, serial CLI | Hardware adapters. Not compiled in `native`. Tested only on the bench (section 1.3). |
+| `platformio.ini`, `[env:native]` | Host build of the pure modules | Build config. Run with `pio test -e native`. |
 
-The `native` environment needs a host C++ compiler. The first build on this PC will confirm it.
+**Host compiler (verified 2026-10-22):** the `native` environment uses WinLibs MinGW-w64 GCC 16.2. Its `bin` folder must be on PATH in each new shell. Without it, every suite fails with `'gcc' is not recognized`. This is an environment problem, not a code problem. Phase 1 result: 52/52 tests pass with `-Wall -Wextra -Werror`.
 
 **Test method by group.** Each test in section 1.1 uses the method for its group:
 
@@ -132,7 +136,7 @@ Use the release build unless the method says TEST build.
 | B1-04 | Sensor fault | Release build with defaults. Unplug the DS18B20. Reconnect after 60 s. | Output OFF within 25 s, red LED shows code 1. Alarm clears within 25 s of reconnect. |
 | B1-05 | Low-voltage lockout (real) | Supply: variable 1 A PSU with the cooler and lamp disconnected. Set 12.6 V and MANUAL ON. Set 11.0 V and time the trip. Then set 12.6 V and time the restore. | Output OFF 10 s (±1 s) after 11.0 V, code 2 shown. Output stays OFF while MANUAL ON is set (lockout has precedence). Restores 10 s (±1 s) after 12.6 V, and then returns to ON (MANUAL ON). |
 | B1-06 | Low-voltage lockout (simulated) | TEST build, `lvc-sim 11.0`, then `lvc-sim 12.6`. | Same results as B1-05. Status shows `SIM`. |
-| B1-07 | Inrush dip does not trip | Supply: 24 Ah lead-acid battery (fully charged, rest voltage checked with the DCV meter before each start), cooler connected, through a fuse in each battery lead. Cycle ON and OFF 5 times (proposed). At each start, record the lowest 12 V reading from the serial status and the battery rest voltage. | No lockout in the 5 starts. Lowest reading recorded and compared with the real 11.25–11.37 V dip. Dip depth depends on charge, so the result is qualitative (see Q-T5). |
+| B1-07 | Inrush dip does not trip | Supply: 65 Ah conventional deep-cycle lead-acid battery (fully charged, rest voltage checked with the DCV meter before each start), cooler connected. Fuse in each battery lead, mounted within 15 cm of the battery terminal. Fuse rating to be agreed with the user (proposed: 10 A, above the 3.85 A running current, with inrush margin). Cycle ON and OFF 5 times (proposed). At each start, record the lowest 12 V reading from the serial status and the battery rest voltage. | No lockout in the 5 starts. Lowest reading recorded and compared with the real 11.25–11.37 V dip. Dip depth depends on charge and the battery's internal resistance, so the result is qualitative (see Q-T5 and Q-T7). If the dip is too small to test the LVC debounce, the user decides whether to add a series resistance in the battery lead. |
 | B1-08 | Low hard limit | Release build. Sensor in ice water (about 0 °C), MANUAL ON. | Output OFF, code 3, within 10 s. Stays OFF while the sensor is below 1.0 °C. Clears above 1.0 °C. |
 | B1-09 | High temperature alarm | TEST build with highHard 22.0 °C. Sensor at about 25 °C, MANUAL OFF. Hold for 30 min. | Code 4 at 30 min ±1 min. Output state unchanged (OFF). |
 | B1-10 | Failure to cool | **Method to agree with the user.** Needs a load the TEC cannot cool within 60 min. Unit test N1-17 is the primary test for this phase. | Alarm at 60 min without a 0.5 °C fall. Status: Not tested on hardware until a method is agreed. |
@@ -153,7 +157,7 @@ Use the release build unless the method says TEST build.
 - The brownout threshold value is not checked from the TRM. B1-18 measures the behaviour only.
 - Invalid stored settings on boot (N1-21) are unit tested only. Not tested on hardware.
 - Failure to cool (B1-10) is unit tested only until a method is agreed.
-- B1-07 uses a lead-acid battery, so the inrush dip depth varies with state of charge. The result is qualitative (Q-T5).
+- B1-07 uses a lead-acid battery (65 Ah), so the inrush dip depth varies with state of charge and internal resistance. The result is qualitative (Q-T5, Q-T7).
 - Low-voltage lockout under the cooler load is not tested on the board. B1-05 and B1-06 run with no MOSFET load, and there is no high-power variable PSU to hold a voltage under load (Q-T6).
 - 12 V brownout is not tested on the board. B1-18 uses the 5 V rail instead.
 
@@ -297,5 +301,7 @@ Before any field installation: release build (no `TEST_BUILD`), OTA image check 
 
 | Q | Topic | Question | Default if unanswered |
 |---|---|---|---|
-| Q-T5 | Battery inrush dip (B1-07) | **Answered 2026-10-22:** the user has a 24 Ah lead-acid battery for bench tests. Purpose: the boat battery dips to 11.25–11.37 V at cooler switch-on. A fixed 13.8 V supply does not dip, so it cannot test the LVC debounce against that dip. The small battery has higher internal resistance, so it should dip at switch-on and give a closer test. **Proposed:** B1-07 uses the battery (see B1-07), with a fuse in each lead. Its dip depth depends on charge, so the result is qualitative. | Approved 2026-10-22 (D-51). |
+| Q-T5 | Battery inrush dip (B1-07) | **Revised 2026-10-22 (see Q-T7):** the user's battery is 65 Ah, not 24 Ah. **Proposed:** B1-07 uses the battery (see B1-07), with a fuse in each lead. Its dip depth depends on charge, so the result is qualitative. | Approved 2026-10-22 (D-51). Battery size superseded by D-63. |
 | Q-T6 | High-power variable PSU | **Answered 2026-10-22:** the user has no high-power variable PSU. Only the 1 A variable 0–25 V bench supply is available. **Proposed:** variable-voltage tests under the cooler load are dropped. LVC under load is covered by unit tests and the no-load bench tests (B1-05, B1-06). It is listed as not tested on hardware. | Approved 2026-10-22 (D-52). |
+| Q-T7 | Battery size for B1-07 | **Answered 2026-10-22:** the user's battery is 12 V conventional deep-cycle, 65 Ah at 20 h, 120 min reserve, 675 CCA at 0 °C. A larger battery dips less than the 24 Ah one, so the dip may be too small to test LVC debounce. **Proposed:** run B1-07 as written and record the real dip. If it is too small, the user decides whether to add a series resistance in the battery lead. The result stays qualitative. | Proposed, user to decide if dip is too small (D-63). |
+| Q-T8 | Reference thermometer | **Answered 2026-10-22:** the user's reference is the MEATER Pro/2, stated as certified to ±0.1 °C. The rated range was not verified online. **Proposed:** an ice-point check before any temperature test (both read 0.0 °C within ±0.1 °C). If the check fails, stop. The user should confirm the probe's rated range for 0–5 °C against its documentation. | Proposed, ice check required (D-64). |

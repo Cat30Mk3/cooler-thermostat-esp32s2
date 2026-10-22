@@ -111,7 +111,7 @@ Cooperative loop. No FreeRTOS tasks (CLAUDE rule 7, D-09). Each task records `la
 | AP button | 20 ms poll | debounce the flag set by the ISR | ISR only sets a flag |
 | Sensor request | 2 s | start DS18B20 conversion | non-blocking |
 | Sensor read | 800 ms after request | read scratchpad, CRC check, validate | DS18B20 12-bit conversion ≈ 750 ms |
-| ADC sample | 250 ms | 16-sample averages of ACS712 and 12 V | `analogReadMilliVolts`, `ADC_11db` |
+| ADC sample | 250 ms | 16-sample averages of ACS712 and 12 V | `analogReadMilliVolts`, `ADC_6db` (12 V), `ADC_11db` (ACS712) |
 | Clock read | 1 s | DS3231 time, validity | |
 | Control + safety | 1 s | evaluate precedence, drive MOSFET | the only task that changes the cooler |
 | Alarms | 1 s evaluate, 20 ms LED pattern | alarm set, red LED | |
