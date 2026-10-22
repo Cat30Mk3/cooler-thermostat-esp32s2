@@ -62,7 +62,7 @@ Native tests run on the PC under PlatformIO's `native` environment with Unity. T
 | `lib/Control/`, `lib/Faults/`, `lib/AlarmLed/`, `lib/Settings/`, `lib/Calibration/`, `lib/Scheduler/` | Pure logic (Phase 1) | Code under test. No Arduino calls, no globals. |
 | `lib/Energy/`, `lib/LogStore/` | Pure logic (Phases 3–4) | Code under test. LogStore reads and writes through `IFileStore`. |
 | `lib/TestFakes/` | `FakeClock` (test sets the time), `FakeSensor` (queue of scripted readings), `FakeActuator` (records the last output command), `MemFileStore` (file in RAM) | Test doubles. Used only from `test/`. |
-| `test/test_<module>/` | One `.cpp` per module, with `setUp`/`tearDown` and `RUN_TEST` calls | Unity test functions. This is the test code. |
+| `test/test_<module>/` | One `.cpp` per module, with `setUp`/`tearDown`, a `main()` that calls `UNITY_BEGIN`, `RUN_TEST` and `UNITY_END`, and the test functions | Unity test functions. This is the test code. Each file needs its own `main()` (decision D-53). |
 | `src/hw/` | DS18B20 read, DS3231 read and write, ADC reads, GPIO output, LED drive, NVS settings store | Hardware adapters. Not compiled in `native`. Tested only on the bench (section 1.3). |
 | `platformio.ini`, `[env:native]` | `platform = native`, `test_build_src = no`, source filter limited to `lib/` | Build config. Run with `pio test -e native`. |
 
