@@ -153,7 +153,7 @@ def main():
                     typed = ""
                     if entry.startswith(":"):
                         handle_command(entry, logf, state)
-                    elif entry.strip() and ser is not None:
+                    elif ser is not None:
                         try:
                             ser.write((entry + "\n").encode("utf-8"))
                         except (serial.SerialException, OSError):
