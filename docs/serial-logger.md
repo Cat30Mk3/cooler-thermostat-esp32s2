@@ -39,9 +39,17 @@ Lines are saved with a time stamp. Anything printed while logging is off is show
 - **One program at a time:** Windows allows only one program to hold COM7. Close any other serial terminal (VS Code serial monitor, PlatformIO monitor, Arduino IDE) before starting the logger.
 - **The board's CLI is not changed.** The logger only relays text. Commands work the same as in any terminal.
 
-## Uploading new firmware
+## Boot mode and uploading firmware
 
-The logger holds COM7. Upload is not yet tested with the logger running. Until it is, stop the logger before uploading (`:quit`), then start it again after the board reboots.
+The board's port number changes:
+
+- **Run mode:** COM7. The logger uses this.
+- **Boot mode** (hold GPIO0, disconnect power, reconnect, release): COM6. Upload goes here.
+- **After a reset:** back to COM7.
+
+The logger only watches COM7. While the board is in boot mode, it shows `[port lost, will reconnect]` and keeps retrying. After the board is reset, it reconnects on COM7 by itself.
+
+Upload is not yet tested with the logger running. Until it is, stop the logger before uploading (`:quit`), then start it again after the board reboots.
 
 ## Limitations
 
