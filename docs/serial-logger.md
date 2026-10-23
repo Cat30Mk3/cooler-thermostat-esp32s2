@@ -4,19 +4,47 @@
 
 ## Run it
 
+### Launcher (recommended)
+
 From the project folder, in PowerShell:
+
+```powershell
+.\tools\start_logger.ps1
+```
+
+This opens the logger in its own new window on COM7. To use another port:
+
+```powershell
+.\tools\start_logger.ps1 -Port COM6
+```
+
+The launcher does not wait for the logger. Your PowerShell prompt returns at once, and the logger runs in the new window. Starting a second logger while one already holds the port fails, so close the existing logger window first (`:quit`).
+
+If PowerShell refuses to run the script, use this once for the current session:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+```
+
+### Launch command (without the launcher)
+
+This is the command the launcher runs. It opens a new window:
+
+```powershell
+Start-Process -FilePath "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" -ArgumentList "tools\serial_log.py --port COM7" -WorkingDirectory "d:\Active_Projects\Microcontrollers\Projects\2026-10-02 - cooler thermostat - esp32s2\cooler thermostat - esp32s2"
+```
+
+### Run in the current window
+
+Running the logger in the PowerShell window itself is not recommended. Its output is buffered and may not appear until the logger exits. To run it there anyway:
 
 ```powershell
 & "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" tools\serial_log.py
 ```
 
-The port defaults to COM7. To use another port:
+The port defaults to COM7. To use another port, add `--port COM6`.
 
-```powershell
-& "$env:USERPROFILE\.platformio\penv\Scripts\python.exe" tools\serial_log.py --port COM6
-```
-
-Leave the window open while you work. Press Ctrl+C or type `:quit` to stop it.
+Leave the logger window open while you work. Type `:quit` (or press Ctrl+C) to stop it. The window closes when the logger exits, so run the launcher again to open a new one.
 
 ## Commands
 
