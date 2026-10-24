@@ -72,8 +72,10 @@ Lines are saved with a time stamp. Anything printed while logging is off is show
 The board's port number changes:
 
 - **Run mode:** COM7. The logger uses this.
-- **Boot mode** (hold GPIO0, disconnect power, reconnect, release): COM6. Upload goes here.
+- **Boot mode** (hold GPIO0, press and release RESET, release GPIO0): COM6. Upload goes here.
 - **After a reset:** back to COM7.
+
+Full upload steps are in [flashing.md](./flashing.md).
 
 The logger only watches COM7. While the board is in boot mode, it shows `[port lost, will reconnect]` and keeps retrying. After the board is reset, it reconnects on COM7 by itself.
 
