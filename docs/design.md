@@ -217,7 +217,7 @@ Power loss: the cooler is OFF while unpowered. Up to 10 minutes of unflushed min
 - Task watchdog timer, 10 s timeout, fed every scheduler pass. Typical pass is well under 50 ms.
 - Expiry resets the MCU. Default-off hardware (section 1) keeps the cooler OFF during the reset.
 - The reset reason is printed on serial at boot and written to the log as an event. A single reset is **not** an alarm, because it clears on its own.
-- **Watchdog latch (proposed, D-75).** At boot, before any I2C or sensor code, the reset reason and an NVS flag are read. A task-watchdog reset with the flag clear sets it (one NVS write). While set, the cooler is forced OFF whatever `manualOn` or AUTO says, and alarm code 8 shows on the red LED. The flag clears after 1 min of continuous uptime (one NVS write). A boot loop resets every 10 to 13 s, so it never clears. Writes are bounded: two per isolated event, one for a boot loop's first reset, none for repeated boots. The latch is not RTC-based, because RTC memory is lost on power-on and brownout and is unverified across watchdog resets. Without the latch, a permanent stall with `manualOn` ON cycles the cooler.
+- **Watchdog latch (D-75, implemented 2026-10-29, not yet verified on hardware).** At boot, before any I2C or sensor code, the reset reason and an NVS flag are read. A task-watchdog reset with the flag clear sets it (one NVS write). While set, the cooler is forced OFF whatever `manualOn` or AUTO says, and alarm code 8 shows on the red LED. The flag clears after 1 min of continuous uptime (one NVS write). A boot loop resets every 10 to 13 s, so it never clears. Writes are bounded: two per isolated event, one for a boot loop's first reset, none for repeated boots. The latch is not RTC-based, because RTC memory is lost on power-on and brownout and is unverified across watchdog resets. Without the latch, a permanent stall with `manualOn` ON cycles the cooler.
 - API names differ between Arduino-ESP32 2.x and 3.x. To be checked at build.
 
 ### 6.4 Brownout
@@ -479,7 +479,7 @@ Decisions already taken and not asked again: hysteresis band and defaults (D-03,
 
 | Phase | Delivers | Acceptance (summary; full tests in the test plan) |
 |---|---|---|
-| 1 | Control, precedence, LVC with debounce, hard limits, sensor fault, alarm LED, settings in NVS with serial access, watchdog, heartbeat, serial status | Native tests pass. Bench: hysteresis cycle, forced OFF on each fault, settings survive power cut, watchdog reset leaves cooler OFF |
+| 1 | Control, precedence, LVC with debounce, hard limits, sensor fault, alarm LED, settings in NVS with serial access, watchdog, heartbeat, serial status | Native tests pass. Bench: hysteresis cycle, forced OFF on each fault, settings survive power cut. Watchdog reset: cooler OFF in both `manualOn` states via the D-75 latch (B1-21) |
 | 2 | AP, PIN, main, temperature, clock and factory-reset pages, exit and reboot | Phone reaches the portal. Settings change and persist. AP timeout behaviour matches 11.1. Main page shows "No Alarm" when clear, and lists each active alarm in LED priority order (11.3). Forcing an alarm (for example, unplugging the sensor) shows it on the page within 2 s and on the LED |
 | 3 | Energy and energy page, resets | Native tests on integration and day boundaries. Bench: totals against meter |
 | 4 | Minute log, graphs, summary, CSV | 24 h soak. Record count and CRCs correct. Power cut mid-batch keeps earlier batches |
