@@ -230,21 +230,23 @@ The fuse is 5 A, upstream of the buck converter. The measured TEC peak was 4.15 
 
 ---
 
-## 7. Alarm flash table (red LED, GPIO21) (proposed, pending Q8)
+## 7. Alarm flash table (red LED, GPIO21)
 
 Each alarm has a code: a count of short blinks, then a pause. Pattern: blink 250 ms on / 250 ms off, count blinks, then a 2 s pause. Multiple active alarms are shown in priority order, one code after another, in one repeating cycle. No alarms: LED off.
 
 | Priority | Blinks | Alarm | Clears when | Cooler |
 |---|---|---|---|---|
-| 1 | 1 | Temperature sensor fault | a valid read | OFF |
-| 2 | 2 | Low voltage (lockout) | 12 V ≥ restore value for 10 s | OFF |
-| 3 | 3 | Low temperature (below low hard limit) | temperature above low hard limit | OFF |
-| 4 | 4 | High temperature (above high hard limit for 30 min) | temperature at or below high hard limit | ON per control |
-| 5 | 5 | Failure to cool (60 min ON, no 0.5 °C fall) | 0.5 °C fall or cooler OFF | ON per control |
-| 6 | 6 | Clock fault | valid DS3231 time | per control |
-| 7 | 7 | Voltage sensor fault (12 V invalid) | valid 12 V reading | OFF |
-| — | 8 | Watchdog latch (proposed, D-75; priority to set at review) | 1 min continuous uptime | OFF |
+| 1 | 8 | Watchdog latch (D-75) | 1 min continuous uptime | OFF |
+| 2 | 1 | Temperature sensor fault | a valid read | OFF |
+| 3 | 2 | Low voltage (lockout) | 12 V ≥ restore value for 10 s | OFF |
+| 4 | 3 | Low temperature (below low hard limit) | temperature above low hard limit | OFF |
+| 5 | 4 | High temperature (above high hard limit for 30 min) | temperature at or below high hard limit | ON per control |
+| 6 | 5 | Failure to cool (60 min ON, no 0.5 °C fall) | 0.5 °C fall or cooler OFF | ON per control |
+| 7 | 6 | Clock fault | valid DS3231 time | per control |
+| 8 | 7 | Voltage sensor fault (12 V invalid) | valid 12 V reading | OFF |
 | — | — | Boot warning (defaults applied, NVS error) | on next valid settings save | per control |
+
+Code 8 is first because the latch is the only alarm that means the firmware stopped. It starts every cycle, so it is seen in the short window after each reboot in a boot loop. Priority is the order in the cycle, not the blink count.
 
 Alarms clear automatically (section 8 requirement). The LED is driven by the pure pattern generator, so the code table can be unit tested.
 
@@ -467,7 +469,7 @@ Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
 | Q5 | Energy totals | Should today, yesterday and continuous totals survive power loss? [answered: yes, saved every 10 min, up to 10 min lost] |
 | Q6 | No-control energy | Define "theoretical energy if there was no temperature control" as mean ON power × elapsed time? [yes] |
 | Q7 | Failure to cool | On a failure-to-cool alarm, force the cooler OFF, or only alarm and keep controlling? [alarm only] |
-| Q8 | Alarm codes | Accept the flash table in section 7, including code 7 for an invalid 12 V reading? [accept] |
+| Q8 | Alarm codes | Accept the flash table in section 7, including code 7 for an invalid 12 V reading? Code 8 (watchdog latch) priority: first in the cycle. [accept; decided 2026-10-29: code 8 first] |
 
 Decisions already taken and not asked again: hysteresis band and defaults (D-03, D-13), hard limit defaults and adjustability (D-12), LVC 11.5/12.5 (D-14), log in flash with batch writes (D-15), 10 sensor failures (D-16), 60 min failure to cool (D-17), heartbeat LED (D-18), Phase 4 scope (D-20).
 
