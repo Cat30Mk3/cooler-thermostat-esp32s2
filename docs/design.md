@@ -433,17 +433,19 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 | Page | Phase | Content |
 |---|---|---|
 | Login | 2 | PIN entry |
-| Main | 2 | live temperature, 12 V, current, power, cooling state, mode, **alarm list** (section 11.3); links to pages below; exit and reboot (with confirmation) |
+| Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); link to Menu; Exit. Check the data, then exit |
+| Menu | 2 | links to the settings pages and System. Built so new entries can be added later |
+| System | 2 | health line (`GAP=`, RAM since boot); Exit and reboot (with confirmation) |
 | Temperature settings | 2 | min and max setpoints, hard limits, LVC cut-off and restore, mode, manual ON/OFF, temperature offset; save with validation; exit to main |
 | Clock settings | 2 | time zone, date, time (copied from the matrix clock page) |
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
 | Graph | 4 | section 9.5 |
 | Log download | 4 | CSV |
-| Factory reset | 2 | with confirmation, all settings (8.3) |
+| Factory reset | 2 | reached from the System page; with confirmation, all settings (8.3) |
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
-Layout gate (user decision): the main page layout and the Phase 4 graph page design are not decided yet. Both need a discussion of the page design before the related phase's coding starts. The user prefers the simple matrix clock style, so the main page should stay uncluttered (for example, Exit and reboot moved to a System page). The JSON status endpoint (11.3) fields are fixed once the layout is agreed.
+Layout decided (2026-10-29). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: one Save button per page, validated before writing to NVS. PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 graph page design is still open. The JSON status endpoint (11.3) fields are fixed by this layout.
 
 ### 11.3 Alarm list on the main page (proposed, pending approval)
 
