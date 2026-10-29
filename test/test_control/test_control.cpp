@@ -270,6 +270,53 @@ void test_n1_18_clock_invalid_sets_alarm_until_valid(void) {
   TEST_ASSERT_FALSE(alarmSet(c.step(in), faults::kAlarmClock));
 }
 
+// D-75: the watchdog latch forces the cooler OFF in every mode and shows code 8.
+void test_d75_latch_forces_off_in_manual_on(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 25.0f, manualSettings(true));
+  TEST_ASSERT_TRUE(c.step(in).coolerOn);
+
+  in = makeInputs(1, 25.0f, manualSettings(true));
+  in.wdtLatched = true;
+  control::Output out = c.step(in);
+  TEST_ASSERT_FALSE(out.coolerOn);
+  TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmWatchdogLatch));
+}
+
+void test_d75_latch_forces_off_in_auto(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 10.0f, autoSettings());
+  in.wdtLatched = true;
+  control::Output out = c.step(in);
+  TEST_ASSERT_FALSE(out.coolerOn);
+  TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmWatchdogLatch));
+}
+
+// The latch does not hide other alarms: a sensor fault still shows with code 8.
+void test_d75_latch_keeps_other_alarms_visible(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 4.0f, autoSettings());
+  in.sensorFault = true;
+  in.wdtLatched = true;
+  control::Output out = c.step(in);
+  TEST_ASSERT_FALSE(out.coolerOn);
+  TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmSensor));
+  TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmWatchdogLatch));
+}
+
+// Clearing the latch (after 1 min uptime) returns control to the mode's own rules.
+void test_d75_clearing_latch_restores_manual_on(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 25.0f, manualSettings(true));
+  in.wdtLatched = true;
+  TEST_ASSERT_FALSE(c.step(in).coolerOn);
+
+  in = makeInputs(1, 25.0f, manualSettings(true));
+  control::Output out = c.step(in);
+  TEST_ASSERT_TRUE(out.coolerOn);
+  TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmWatchdogLatch));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_n1_01_turns_on_at_maxset_not_below);
@@ -290,5 +337,9 @@ int main(void) {
   RUN_TEST(test_n1_17_fail_to_cool_alarm_at_sixty_minutes);
   RUN_TEST(test_n1_17_fall_of_half_degree_at_59_min_restarts_timer);
   RUN_TEST(test_n1_18_clock_invalid_sets_alarm_until_valid);
+  RUN_TEST(test_d75_latch_forces_off_in_manual_on);
+  RUN_TEST(test_d75_latch_forces_off_in_auto);
+  RUN_TEST(test_d75_latch_keeps_other_alarms_visible);
+  RUN_TEST(test_d75_clearing_latch_restores_manual_on);
   return UNITY_END();
 }

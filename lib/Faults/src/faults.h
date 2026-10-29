@@ -14,6 +14,7 @@ enum AlarmCode : uint8_t {
   kAlarmFailToCool = 5,   // cooler ON 60 min with no 0.5 C fall
   kAlarmClock = 6,        // clock year invalid
   kAlarmVoltage = 7,      // 12 V outside 6-16 V
+  kAlarmWatchdogLatch = 8,  // reset by a task watchdog; cleared after 1 min uptime (D-75)
 };
 
 using AlarmMask = uint32_t;

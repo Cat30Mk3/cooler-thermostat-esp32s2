@@ -27,6 +27,7 @@ struct Inputs {
   bool clockValid;    // faults::isClockValid(year)
   uint32_t nowS;      // seconds, monotonic
   bool bootDone;      // false until boot checks have finished
+  bool wdtLatched;    // watchdog latch set (D-75): forces OFF, shows code 8
   Settings settings;
 };
 

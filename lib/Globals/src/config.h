@@ -105,5 +105,8 @@ constexpr uint32_t kAlarmLedPeriodMs = 20;
 constexpr uint32_t kHeartbeatPeriodMs = 500;
 constexpr uint32_t kSerialStatusPeriodMs = 5000;
 constexpr uint32_t kWatchdogTimeoutS = 10;
+// Watchdog latch (D-75): continuous uptime that clears the latch, and its NVS key.
+constexpr uint32_t kWdtLatchClearMs = 60000;
+constexpr const char* kWdtLatchNvsKey = "wdt_latch";
 
 }  // namespace cfg

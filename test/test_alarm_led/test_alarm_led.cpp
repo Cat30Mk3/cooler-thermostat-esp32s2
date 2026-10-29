@@ -108,20 +108,38 @@ void test_n1_19_empty_mask_keeps_led_off(void) {
   }
 }
 
+void test_n1_19_latch_code_8_shows_first_in_cycle(void) {
+  // Code 8 (latch) and code 1 (sensor). Code 8: 8 blinks at 0-4000, pause 4000-6000.
+  // Code 1 starts at 6000: one blink at 6000, pause to the cycle end at 8500.
+  const faults::AlarmMask mask = faults::alarmBit(8) | faults::alarmBit(1);
+  TEST_ASSERT_TRUE(alarm_led::ledOn(mask, 0));
+  TEST_ASSERT_FALSE(alarm_led::ledOn(mask, 250));
+  TEST_ASSERT_TRUE(alarm_led::ledOn(mask, 3500));
+  TEST_ASSERT_FALSE(alarm_led::ledOn(mask, 4000));
+  TEST_ASSERT_FALSE(alarm_led::ledOn(mask, 5999));
+  TEST_ASSERT_TRUE(alarm_led::ledOn(mask, 6000));
+  TEST_ASSERT_FALSE(alarm_led::ledOn(mask, 6250));
+  TEST_ASSERT_FALSE(alarm_led::ledOn(mask, 8499));
+  TEST_ASSERT_TRUE(alarm_led::ledOn(mask, 8500));
+}
+
 void test_n1_20_led_codes_match_alarm_list(void) {
-  const faults::AlarmMask masks[4] = {
+  const faults::AlarmMask masks[5] = {
       faults::alarmBit(1),
       faults::alarmBit(2) | faults::alarmBit(5),
       faults::alarmBit(1) | faults::alarmBit(3) | faults::alarmBit(6) | faults::alarmBit(7),
       faults::alarmBit(1) | faults::alarmBit(2) | faults::alarmBit(3) | faults::alarmBit(4) |
           faults::alarmBit(5) | faults::alarmBit(6) | faults::alarmBit(7),
+      faults::alarmBit(8) | faults::alarmBit(2) | faults::alarmBit(6),
   };
+  // Priority order (design section 7): code 8 first, then 1 to 7.
+  const uint8_t priority[8] = {8, 1, 2, 3, 4, 5, 6, 7};
 
   for (faults::AlarmMask mask : masks) {
-    // Alarm list: the active codes in ascending order.
+    // Alarm list: the active codes in priority order.
     uint8_t list[8] = {0};
     size_t nList = 0;
-    for (uint8_t code = 1; code <= 7; ++code) {
+    for (uint8_t code : priority) {
       if (faults::alarmActive(mask, code)) list[nList++] = code;
     }
 
@@ -144,6 +162,7 @@ int main(void) {
   RUN_TEST(test_n1_19_two_alarms_show_in_ascending_order);
   RUN_TEST(test_n1_19_sampled_timeline_matches_spec_every_50_ms);
   RUN_TEST(test_n1_19_empty_mask_keeps_led_off);
+  RUN_TEST(test_n1_19_latch_code_8_shows_first_in_cycle);
   RUN_TEST(test_n1_20_led_codes_match_alarm_list);
   return UNITY_END();
 }

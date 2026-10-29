@@ -42,6 +42,9 @@ Output Controller::step(const Inputs& in) {
       want = in.tempC >= s.maxSetC;
     }
   }
+  // The latch forces OFF in every mode and does not replace the primary alarm,
+  // so a sensor or voltage alarm still shows alongside code 8.
+  if (in.wdtLatched) forceOff = true;
   if (forceOff) want = false;
 
   updateFailToCool(want, in, deltaS);
@@ -49,6 +52,7 @@ Output Controller::step(const Inputs& in) {
 
   // Overlays (alarm only, do not change the output).
   faults::AlarmMask alarms = primary;
+  if (in.wdtLatched) alarms |= faults::alarmBit(faults::kAlarmWatchdogLatch);
   if (highS_ >= cfg::kHighTempAlarmS) alarms |= faults::alarmBit(faults::kAlarmTempHigh);
   if (ftcAlarm_) alarms |= faults::alarmBit(faults::kAlarmFailToCool);
   if (!in.clockValid) alarms |= faults::alarmBit(faults::kAlarmClock);
