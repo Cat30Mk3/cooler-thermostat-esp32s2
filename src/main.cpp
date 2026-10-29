@@ -144,13 +144,20 @@ void setup() {
   const bool storedLatch = g_live.settingsLoaded &&
                            g_store.read(cfg::kWdtLatchNvsKey, latchText, sizeof(latchText)) &&
                            latchText[0] == '1';
-  if (g_wdtLatch.begin(storedLatch, board_io::resetWasTaskWatchdog()) == wdt_latch::Write::kSet &&
-      !storeWdtLatch(true)) {
-    Serial.println("WARNING: could not store watchdog latch");
+  // "latch SET" prints once per event, only when the flag is written to NVS.
+  // "latch active" prints on later boots while the stored flag is still set.
+  const bool setNow =
+      g_wdtLatch.begin(storedLatch, board_io::resetWasTaskWatchdog()) == wdt_latch::Write::kSet;
+  if (setNow) {
+    if (storeWdtLatch(true)) {
+      Serial.println("Watchdog latch SET (NVS written): cooler held OFF, alarm code 8 (clears after 1 min uptime)");
+    } else {
+      Serial.println("WARNING: could not store watchdog latch");
+    }
   }
   g_live.wdtLatched = g_wdtLatch.latched();
-  if (g_live.wdtLatched) {
-    Serial.println("Watchdog latch set: cooler held OFF, alarm code 8 (clears after 1 min uptime)");
+  if (g_live.wdtLatched && !setNow) {
+    Serial.println("Watchdog latch active (stored flag, no NVS write): cooler held OFF, alarm code 8");
   }
 
 #ifdef TEST_BUILD
