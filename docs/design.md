@@ -23,7 +23,7 @@ Pins used:
 | Function | GPIO | Notes |
 |---|---|---|
 | AP trigger button | 37 | INPUT_PULLUP, active LOW, FALLING interrupt |
-| Built-in LED | 15 | heartbeat, 1 Hz |
+| Built-in LED | 15 | heartbeat, 1 Hz, TEST build only (D-74) |
 | Red alarm LED | 21 | coded flashes (section 7) |
 | Yellow AP LED | 17 | on while the AP is open |
 | MOSFET gate | 36 | 150 Ω series, 10 kΩ gate-to-source pull-down. IRLZ44N low-side. |
@@ -119,7 +119,7 @@ Cooperative loop. No FreeRTOS tasks (CLAUDE rule 7, D-09). Each task records `la
 | Minute accumulate | 1 s sample, 60 s close | minute average record | Phase 4 |
 | Log batch flush | 10 min | append 10 records to LittleFS | Phase 4 |
 | Settings save | on change, and with energy totals every 10 min | NVS write | never on the 1 s path |
-| Heartbeat LED | 500 ms toggle | GPIO15 | |
+| Heartbeat LED | 500 ms toggle | GPIO15, TEST build only (D-74) | |
 | AP service | every pass | web server, DNS | Phase 2 |
 | Serial status | 5 s | one line of state | Phase 1 monitoring |
 
@@ -216,7 +216,8 @@ Power loss: the cooler is OFF while unpowered. Up to 10 minutes of unflushed min
 
 - Task watchdog timer, 10 s timeout, fed every scheduler pass. Typical pass is well under 50 ms.
 - Expiry resets the MCU. Default-off hardware (section 1) keeps the cooler OFF during the reset.
-- The reset reason is printed on serial at boot and written to the log as an event. It is **not** an alarm, because it clears on its own.
+- The reset reason is printed on serial at boot and written to the log as an event. A single reset is **not** an alarm, because it clears on its own.
+- **Watchdog latch (proposed, D-73).** Consecutive watchdog resets are counted in RTC memory. After 3 (to confirm on bench), the latch sets: the cooler is forced OFF whatever `manualOn` says, NVS is written once, and alarm code 8 shows on the red LED. The latch clears only by a serial command. The count clears after 60 s of stable uptime, so a boot loop never reaches it. Without the latch, a permanent stall with `manualOn` ON cycles the cooler.
 - API names differ between Arduino-ESP32 2.x and 3.x. To be checked at build.
 
 ### 6.4 Brownout
@@ -242,6 +243,7 @@ Each alarm has a code: a count of short blinks, then a pause. Pattern: blink 250
 | 5 | 5 | Failure to cool (60 min ON, no 0.5 °C fall) | 0.5 °C fall or cooler OFF | ON per control |
 | 6 | 6 | Clock fault | valid DS3231 time | per control |
 | 7 | 7 | Voltage sensor fault (12 V invalid) | valid 12 V reading | OFF |
+| — | 8 | Watchdog latch (proposed, D-73; priority to set at review) | serial clear command | OFF |
 | — | — | Boot warning (defaults applied, NVS error) | on next valid settings save | per control |
 
 Alarms clear automatically (section 8 requirement). The LED is driven by the pure pattern generator, so the code table can be unit tested.
