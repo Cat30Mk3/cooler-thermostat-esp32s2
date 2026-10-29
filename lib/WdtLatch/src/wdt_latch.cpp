@@ -18,4 +18,13 @@ Write Latch::tick(uint32_t uptimeMs) {
   return Write::kNone;
 }
 
+void GapMonitor::feed(uint32_t nowMs) {
+  if (started_) {
+    const uint32_t gapMs = nowMs - lastMs_;
+    if (gapMs > worstMs_) worstMs_ = gapMs;
+  }
+  started_ = true;
+  lastMs_ = nowMs;
+}
+
 }  // namespace wdt_latch

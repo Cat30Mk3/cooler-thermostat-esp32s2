@@ -419,6 +419,7 @@ void printStatus(const app::Live& live) {
   if (live.simActive) Serial.print("SIM ");
   if (live.wdtHang) Serial.print("WDT-HANG ");
 #endif
+  Serial.printf("GAP=%lums ", static_cast<unsigned long>(live.worstFeedGapMs));
 
   Serial.print("ALARMS=");
   bool any = false;

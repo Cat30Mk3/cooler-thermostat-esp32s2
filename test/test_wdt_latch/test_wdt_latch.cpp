@@ -92,8 +92,34 @@ void test_d75_stored_flag_survives_power_cycle(void) {
   TEST_ASSERT_EQUAL_INT(static_cast<int>(wdt_latch::Write::kClear), static_cast<int>(l.tick(cfg::kWdtLatchClearMs)));
 }
 
+// B1-20 margin: the first feed has no gap; later gaps keep the largest value.
+void test_gap_first_feed_reports_zero(void) {
+  wdt_latch::GapMonitor g;
+  g.feed(1000u);
+  TEST_ASSERT_EQUAL_UINT32(0u, g.worstMs());
+}
+
+void test_gap_keeps_worst_interval(void) {
+  wdt_latch::GapMonitor g;
+  g.feed(1000u);
+  g.feed(1010u);
+  g.feed(1510u);  // 500 ms
+  g.feed(1520u);  // 10 ms, does not lower the worst
+  TEST_ASSERT_EQUAL_UINT32(500u, g.worstMs());
+}
+
+void test_gap_is_correct_across_millis_wrap(void) {
+  wdt_latch::GapMonitor g;
+  g.feed(0xFFFFFF00u);
+  g.feed(0x00000100u);  // 512 ms across the wrap
+  TEST_ASSERT_EQUAL_UINT32(512u, g.worstMs());
+}
+
 int main(void) {
   UNITY_BEGIN();
+  RUN_TEST(test_gap_first_feed_reports_zero);
+  RUN_TEST(test_gap_keeps_worst_interval);
+  RUN_TEST(test_gap_is_correct_across_millis_wrap);
   RUN_TEST(test_d75_power_on_without_flag_is_not_latched);
   RUN_TEST(test_d75_brownout_does_not_latch);
   RUN_TEST(test_d75_task_watchdog_sets_latch_and_one_write);

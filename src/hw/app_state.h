@@ -55,6 +55,7 @@ struct Live {
   bool bootDone;
   bool coolerOn;
   bool wdtLatched;  // watchdog latch set (D-75): cooler held OFF, alarm code 8
+  uint32_t worstFeedGapMs;  // longest interval between watchdog feeds since boot (B1-20)
   control::Output out;
 
   // Test build only (serial commands wdt-hang and lvc-sim)

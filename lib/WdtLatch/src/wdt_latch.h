@@ -28,4 +28,18 @@ class Latch {
   bool latched_ = false;
 };
 
+// Longest interval between watchdog feeds since boot, in ms (RAM only, B1-20 margin).
+class GapMonitor {
+ public:
+  // Call at each feed with millis(). Unsigned subtraction keeps the gap correct across wrap.
+  void feed(uint32_t nowMs);
+
+  uint32_t worstMs() const { return worstMs_; }
+
+ private:
+  bool started_ = false;
+  uint32_t lastMs_ = 0;
+  uint32_t worstMs_ = 0;
+};
+
 }  // namespace wdt_latch

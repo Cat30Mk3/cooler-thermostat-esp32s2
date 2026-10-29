@@ -35,6 +35,7 @@ scheduler::PeriodicTask g_controlTask(cfg::kControlPeriodMs, 0);
 scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
 scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
 wdt_latch::Latch g_wdtLatch;
+wdt_latch::GapMonitor g_feedGap;
 #ifdef TEST_BUILD
 // Heartbeat LED is TEST-build only (D-74).
 scheduler::PeriodicTask g_heartbeatTask(cfg::kHeartbeatPeriodMs, 0);
@@ -177,7 +178,11 @@ void setup() {
 void loop() {
   const uint32_t now = millis();
 
-  if (!g_live.wdtHang) board_io::feedWatchdog();
+  if (!g_live.wdtHang) {
+    board_io::feedWatchdog();
+    g_feedGap.feed(now);
+    g_live.worstFeedGapMs = g_feedGap.worstMs();
+  }
 
   serviceSensor(now);
   g_console.service();
