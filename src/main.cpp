@@ -18,6 +18,7 @@
 #include "hw/temp_sensor.h"
 #include "scheduler.h"
 #include "settings.h"
+#include "wdt_latch.h"
 
 namespace {
 
@@ -32,14 +33,21 @@ scheduler::PeriodicTask g_adcTask(cfg::kAdcPeriodMs, 0);
 scheduler::PeriodicTask g_clockTask(cfg::kClockPeriodMs, 0);
 scheduler::PeriodicTask g_controlTask(cfg::kControlPeriodMs, 0);
 scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
-scheduler::PeriodicTask g_heartbeatTask(cfg::kHeartbeatPeriodMs, 0);
 scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
+wdt_latch::Latch g_wdtLatch;
+#ifdef TEST_BUILD
+// Heartbeat LED is TEST-build only (D-74).
+scheduler::PeriodicTask g_heartbeatTask(cfg::kHeartbeatPeriodMs, 0);
 bool g_heartbeatOn = false;
+#endif
 
 control::Settings controlSettings(const settings::Values& s) {
   return control::Settings{s.minSetC, s.maxSetC, s.lowHardC, s.highHardC,
                            s.lvcCutV, s.lvcRestoreV, s.manualMode, s.manualOn};
 }
+
+// The latch flag is stored as "1" (set) or "0" (clear) under cfg::kWdtLatchNvsKey.
+bool storeWdtLatch(bool on) { return g_store.write(cfg::kWdtLatchNvsKey, on ? "1" : "0"); }
 
 void updateClock() {
   g_live.clockPresent = g_clock.present();
@@ -96,6 +104,7 @@ void runControl(uint32_t nowMs) {
   in.nowS = nowMs / 1000u;
   in.bootDone = g_live.bootDone;
   in.settings = controlSettings(g_live.settings);
+  in.wdtLatched = g_live.wdtLatched;
 
   g_live.out = g_controller.step(in);
   g_live.coolerOn = g_live.out.coolerOn;
@@ -128,6 +137,30 @@ void setup() {
   }
   loadCalibration(g_store, g_live.voltCal, g_live.ampCal);
 
+  // Watchdog latch (D-75). Read before any I2C use, so a DS3231 or bus fault cannot hide it.
+  // The reset reason sets the latch on the first task-watchdog reset of an event only.
+  char latchText[2] = {0};
+  const bool storedLatch = g_live.settingsLoaded &&
+                           g_store.read(cfg::kWdtLatchNvsKey, latchText, sizeof(latchText)) &&
+                           latchText[0] == '1';
+  if (g_wdtLatch.begin(storedLatch, board_io::resetWasTaskWatchdog()) == wdt_latch::Write::kSet &&
+      !storeWdtLatch(true)) {
+    Serial.println("WARNING: could not store watchdog latch");
+  }
+  g_live.wdtLatched = g_wdtLatch.latched();
+  if (g_live.wdtLatched) {
+    Serial.println("Watchdog latch set: cooler held OFF, alarm code 8 (clears after 1 min uptime)");
+  }
+
+#ifdef TEST_BUILD
+  // B1-21 boot-loop test: holding the AP button through reset stops feeding the watchdog on
+  // every boot, so the reset repeats until the button is released.
+  if (board_io::apButtonHeldNow()) {
+    g_live.wdtHang = true;
+    Serial.println("AP button held at boot: watchdog feeding stopped (TEST boot loop)");
+  }
+#endif
+
   Wire.begin(cfg::kPinI2cSda, cfg::kPinI2cScl);
   g_clock.begin();
   updateClock();
@@ -153,13 +186,21 @@ void loop() {
     Serial.println("AP button pressed (Phase 1: logged only; AP mode is Phase 2)");
   }
 
+  if (g_wdtLatch.tick(now) == wdt_latch::Write::kClear) {
+    if (!storeWdtLatch(false)) Serial.println("WARNING: could not clear watchdog latch in NVS");
+    Serial.println("Watchdog latch cleared after 1 min uptime");
+  }
+  g_live.wdtLatched = g_wdtLatch.latched();
+
   if (g_adcTask.due(now)) updateAnalog();
   if (g_clockTask.due(now)) updateClock();
   if (g_controlTask.due(now)) runControl(now);
   if (g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));
+#ifdef TEST_BUILD
   if (g_heartbeatTask.due(now)) {
     g_heartbeatOn = !g_heartbeatOn;
     board_io::setHeartbeat(g_heartbeatOn);
   }
+#endif
   if (g_statusTask.due(now)) serial_cli::printStatus(g_live);
 }

@@ -54,6 +54,7 @@ struct Live {
   // Control
   bool bootDone;
   bool coolerOn;
+  bool wdtLatched;  // watchdog latch set (D-75): cooler held OFF, alarm code 8
   control::Output out;
 
   // Test build only (serial commands wdt-hang and lvc-sim)

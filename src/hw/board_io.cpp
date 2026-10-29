@@ -55,6 +55,13 @@ const char* resetReasonText() {
   }
 }
 
+bool resetWasTaskWatchdog() { return esp_reset_reason() == ESP_RST_TASK_WDT; }
+
+bool apButtonHeldNow() {
+  pinMode(cfg::kPinApButton, INPUT_PULLUP);
+  return digitalRead(cfg::kPinApButton) == LOW;
+}
+
 void attachApButton() {
   pinMode(cfg::kPinApButton, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(cfg::kPinApButton), onApFalling, FALLING);

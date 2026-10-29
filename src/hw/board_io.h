@@ -15,6 +15,12 @@ void feedWatchdog();
 
 const char* resetReasonText();
 
+// True if the last reset was a task watchdog (the loop stopped feeding it).
+bool resetWasTaskWatchdog();
+
+// Raw read of the AP button (active LOW) for boot-time choices. Call before attachApButton().
+bool apButtonHeldNow();
+
 // Configures the AP button (INPUT_PULLUP) and its falling-edge interrupt.
 void attachApButton();
 

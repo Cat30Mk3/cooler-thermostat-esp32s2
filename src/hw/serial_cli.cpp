@@ -21,8 +21,8 @@ constexpr size_t kMaxTokens = 8;
 constexpr size_t kValueCap = 24;
 
 const char* const kAlarmNames[] = {"",      "SENSOR", "LVC",  "TEMP-LOW", "TEMP-HIGH",
-                                   "FAIL-TO-COOL", "CLOCK", "VOLTAGE"};
-constexpr uint8_t kAlarmCodeCount = 8;
+                                   "FAIL-TO-COOL", "CLOCK", "VOLTAGE", "WDT-LATCH"};
+constexpr uint8_t kAlarmCodeCount = 9;
 
 // Splits s in place at spaces. Returns the number of tokens found.
 size_t tokenize(char* s, char* tok[], size_t max) {
