@@ -31,5 +31,6 @@ bool apButtonPressed(uint32_t nowMs);
 void setCooler(bool on);
 void setAlarmLed(bool on);
 void setHeartbeat(bool on);
+void setApLed(bool on);  // yellow: on while the web AP is open (design 11.1)
 
 }  // namespace board_io

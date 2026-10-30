@@ -83,5 +83,6 @@ bool apButtonPressed(uint32_t nowMs) {
 void setCooler(bool on) { digitalWrite(cfg::kPinCoolerGate, on ? HIGH : LOW); }
 void setAlarmLed(bool on) { digitalWrite(cfg::kPinAlarmLed, on ? HIGH : LOW); }
 void setHeartbeat(bool on) { digitalWrite(cfg::kPinHeartbeatLed, on ? HIGH : LOW); }
+void setApLed(bool on) { digitalWrite(cfg::kPinApLed, on ? HIGH : LOW); }
 
 }  // namespace board_io

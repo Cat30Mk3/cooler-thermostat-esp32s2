@@ -18,11 +18,12 @@ Always re-flash the release build after bench tests with the TEST build.
 
 ## Put the board in boot mode
 
-1. Hold the **GPIO0** button.
-2. Press and release **RESET** while still holding GPIO0.
-3. Release GPIO0.
+1. Remove power from the board.
+2. Hold the **GPIO0** button.
+3. Apply power (power cycle) while still holding GPIO0. Do not press RESET to enter boot mode.
+4. Release GPIO0.
 
-The board now appears on **COM6**. It stays in boot mode until you press RESET again.
+The board now appears on **COM6**. Pressing RESET alone does not enter boot mode on this board.
 
 ## Upload from the command line (PowerShell)
 
@@ -46,7 +47,7 @@ The upload log ends with `Hash of data verified`. An `Error 1` line may appear b
 
 ## After the upload
 
-1. Press **RESET** once. The board runs the new firmware on COM7.
+1. Press **RESET** alone, once. This starts the new firmware on COM7. The board does not start on its own after an upload.
 2. Start the logger: `.\tools\start_logger.ps1`.
 3. Check the build with `help`. TEST builds list `lvc-sim` and `wdt-hang`. Release builds do not.
 

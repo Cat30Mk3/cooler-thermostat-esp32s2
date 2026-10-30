@@ -193,6 +193,8 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | B2-09 | Factory reset page | Trigger reset, then cancel, then accept. | Cancel changes nothing. Accept restores defaults (A17). |
 | B2-10 | Exit and reboot | Trigger exit and reboot, then cancel, then accept. | Cancel changes nothing. Accept reboots. |
 | B2-11 | Heap | Read the free heap before, after 100 page loads, and after the AP closes. | Free heap returns to within 2 KB of the baseline. |
+| B2-12 | Page transitions | Main to Menu, Menu to Main, Menu to System, System to Menu, Cancel on the Exit and Reboot confirm pages. Time each on the PC clock. | Each transition near instant in both directions. Earlier link-based navigation took about 6 s. Result 2026-10-29: pass (user phone test, D-78). |
+| B2-13 | Exit and reboot pages | Exit confirm and Reboot confirm: Cancel, then trigger again and accept. | Cancel returns with no delay. Accept shows the result page and the action runs. Result 2026-10-29: pass (user phone test). Save / Exit scheme not in Stage 1 (D-78). |
 
 **Layout gate:** the main page layout (design 11.2) must be approved before B2-05 and B2-06 are run.
 

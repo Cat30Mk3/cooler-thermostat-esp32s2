@@ -156,6 +156,19 @@ void test_n1_20_led_codes_match_alarm_list(void) {
   }
 }
 
+void test_shared_alarm_table_matches_spec_order_and_names(void) {
+  // Table is shared by the LED, serial STATUS and web list. Spec order: 8 first, then 1 to 7.
+  const uint8_t spec[8] = {8, 1, 2, 3, 4, 5, 6, 7};
+  TEST_ASSERT_EQUAL_UINT8(8, faults::kAlarmCount);
+  for (uint8_t i = 0; i < faults::kAlarmCount; ++i) {
+    TEST_ASSERT_EQUAL_UINT8(spec[i], faults::kAlarmPriority[i]);
+    TEST_ASSERT_TRUE(faults::alarmName(spec[i])[0] != '\0');
+    TEST_ASSERT_TRUE(faults::alarmTitle(spec[i])[0] != '\0');
+  }
+  TEST_ASSERT_EQUAL_STRING("WDT-LATCH", faults::alarmName(8));
+  TEST_ASSERT_EQUAL_STRING("", faults::alarmName(0));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_n1_19_single_code_three_blinks_then_pause);
@@ -164,5 +177,6 @@ int main(void) {
   RUN_TEST(test_n1_19_empty_mask_keeps_led_off);
   RUN_TEST(test_n1_19_latch_code_8_shows_first_in_cycle);
   RUN_TEST(test_n1_20_led_codes_match_alarm_list);
+  RUN_TEST(test_shared_alarm_table_matches_spec_order_and_names);
   return UNITY_END();
 }

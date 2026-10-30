@@ -6,6 +6,31 @@
 
 namespace faults {
 
+namespace {
+
+constexpr const char* kShortNames[] = {"",          "SENSOR",  "LVC",       "TEMP-LOW", "TEMP-HIGH",
+                                       "FAIL-TO-COOL", "CLOCK", "VOLTAGE",   "WDT-LATCH"};
+constexpr const char* kTitles[] = {"",
+                                   "Temperature sensor fault",
+                                   "Low voltage cutoff",
+                                   "Temperature below low limit",
+                                   "Temperature above high limit",
+                                   "Cooler not cooling",
+                                   "Clock fault",
+                                   "12 V supply out of range",
+                                   "Watchdog reset latched"};
+constexpr uint8_t kNameCount = sizeof(kShortNames) / sizeof(kShortNames[0]);
+
+}  // namespace
+
+const char* alarmName(uint8_t code) {
+  return code < kNameCount ? kShortNames[code] : "";
+}
+
+const char* alarmTitle(uint8_t code) {
+  return code < kNameCount ? kTitles[code] : "";
+}
+
 bool isTempReadValid(float tempC) {
   if (!isfinite(tempC)) return false;
   if (tempC == cfg::kTempDisconnectedC) return false;  // CRC error or no response

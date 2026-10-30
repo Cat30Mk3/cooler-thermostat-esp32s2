@@ -8,9 +8,8 @@ namespace alarm_led {
 
 namespace {
 
-// Cycle order (design section 7). Code 8 (watchdog latch) is first.
-constexpr uint8_t kPriorityOrder[] = {8, 1, 2, 3, 4, 5, 6, 7};
-constexpr size_t kPriorityCount = sizeof(kPriorityOrder) / sizeof(kPriorityOrder[0]);
+// Cycle order is faults::kAlarmPriority (design section 7). Code 8 (watchdog latch) is first.
+constexpr size_t kPriorityCount = faults::kAlarmCount;
 
 constexpr uint32_t blinkCycleMs() { return cfg::kAlarmBlinkOnMs + cfg::kAlarmBlinkOffMs; }
 
@@ -26,13 +25,13 @@ bool ledOn(faults::AlarmMask mask, uint32_t tMs) {
 
   uint32_t cycleMs = 0;
   for (size_t i = 0; i < kPriorityCount; ++i) {
-    const uint8_t code = kPriorityOrder[i];
+    const uint8_t code = faults::kAlarmPriority[i];
     if (faults::alarmActive(mask, code)) cycleMs += codeSegmentMs(code);
   }
 
   uint32_t t = tMs % cycleMs;
   for (size_t i = 0; i < kPriorityCount; ++i) {
-    const uint8_t code = kPriorityOrder[i];
+    const uint8_t code = faults::kAlarmPriority[i];
     if (!faults::alarmActive(mask, code)) continue;
     const uint32_t blinksMs = static_cast<uint32_t>(code) * blinkCycleMs();
     const uint32_t segMs = codeSegmentMs(code);

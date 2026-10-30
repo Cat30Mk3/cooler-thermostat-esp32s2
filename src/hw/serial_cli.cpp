@@ -20,10 +20,6 @@ constexpr size_t kKeyCount = sizeof(kKeyNames) / sizeof(kKeyNames[0]);
 constexpr size_t kMaxTokens = 8;
 constexpr size_t kValueCap = 24;
 
-const char* const kAlarmNames[] = {"",      "SENSOR", "LVC",  "TEMP-LOW", "TEMP-HIGH",
-                                   "FAIL-TO-COOL", "CLOCK", "VOLTAGE", "WDT-LATCH"};
-constexpr uint8_t kAlarmCodeCount = 9;
-
 // Splits s in place at spaces. Returns the number of tokens found.
 size_t tokenize(char* s, char* tok[], size_t max) {
   size_t n = 0;
@@ -423,9 +419,9 @@ void printStatus(const app::Live& live) {
 
   Serial.print("ALARMS=");
   bool any = false;
-  for (uint8_t code = 1; code < kAlarmCodeCount; ++code) {
+  for (uint8_t code = 1; code <= faults::kAlarmCount; ++code) {
     if (faults::alarmActive(live.out.alarms, code)) {
-      Serial.printf("%s%s", any ? "," : "", kAlarmNames[code]);
+      Serial.printf("%s%s", any ? "," : "", faults::alarmName(code));
       any = true;
     }
   }

@@ -2,6 +2,7 @@
 // Single configuration header for pins, limits, rates and defaults.
 // Pure C++: no Arduino or ESP-IDF headers, so the native tests can compile it.
 
+#include <stddef.h>
 #include <stdint.h>
 
 namespace cfg {
@@ -108,5 +109,18 @@ constexpr uint32_t kWatchdogTimeoutS = 10;
 // Watchdog latch (D-75): continuous uptime that clears the latch, and its NVS key.
 constexpr uint32_t kWdtLatchClearMs = 60000;
 constexpr const char* kWdtLatchNvsKey = "wdt_latch";
+
+// ---- Web access point (design section 11, Phase 2) --------------------------
+constexpr const char* kApSsid = "CoolerThermostat";
+constexpr uint8_t kApChannel = 1;
+constexpr uint8_t kApMaxClients = 1;          // one browser at a time, as the matrix clock
+constexpr uint32_t kApWaitClientMs = 30000;   // AP closes if no client joins in this time
+constexpr uint32_t kApInactivityMs = 300000;  // AP closes after this long with no request
+constexpr uint32_t kApExitDelayMs = 1000;     // lets the exit page reach the browser
+constexpr uint32_t kRebootDelayMs = 1500;     // lets the reboot page reach the browser
+constexpr uint16_t kWebPort = 80;
+constexpr uint16_t kDnsPort = 53;             // captive portal: every name resolves to the AP
+constexpr uint8_t kApIp[4] = {192, 168, 4, 1};
+constexpr size_t kStatusJsonBytes = 1024;     // fixed buffer for the /status reply
 
 }  // namespace cfg

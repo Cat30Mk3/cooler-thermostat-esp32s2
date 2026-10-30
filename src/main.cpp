@@ -5,6 +5,7 @@
 #include <Wire.h>
 
 #include "alarm_led.h"
+#include "ap_session.h"
 #include "calibration.h"
 #include "config.h"
 #include "control.h"
@@ -16,6 +17,7 @@
 #include "hw/nvs_store.h"
 #include "hw/serial_cli.h"
 #include "hw/temp_sensor.h"
+#include "hw/web_portal.h"
 #include "scheduler.h"
 #include "settings.h"
 #include "wdt_latch.h"
@@ -28,6 +30,8 @@ ClockRtc g_clock;
 TempSensor g_sensor;
 control::Controller g_controller;
 serial_cli::Console g_console(g_live, g_store, g_clock);
+ap_session::Session g_apSession;
+web_portal::Portal g_portal(g_live, g_apSession);
 
 scheduler::PeriodicTask g_adcTask(cfg::kAdcPeriodMs, 0);
 scheduler::PeriodicTask g_clockTask(cfg::kClockPeriodMs, 0);
@@ -194,9 +198,7 @@ void loop() {
   serviceSensor(now);
   g_console.service();
 
-  if (board_io::apButtonPressed(now)) {
-    Serial.println("AP button pressed (Phase 1: logged only; AP mode is Phase 2)");
-  }
+  if (board_io::apButtonPressed(now)) g_apSession.pressButton(now);
 
   if (g_wdtLatch.tick(now) == wdt_latch::Write::kClear) {
     if (!storeWdtLatch(false)) Serial.println("WARNING: could not clear watchdog latch in NVS");
@@ -215,4 +217,6 @@ void loop() {
   }
 #endif
   if (g_statusTask.due(now)) serial_cli::printStatus(g_live);
+  // Last in the pass so control and alarm tasks never wait behind web traffic.
+  g_portal.service(now);
 }

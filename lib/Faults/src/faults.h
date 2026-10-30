@@ -22,6 +22,16 @@ using AlarmMask = uint32_t;
 constexpr AlarmMask alarmBit(uint8_t code) { return static_cast<AlarmMask>(1u) << code; }
 constexpr bool alarmActive(AlarmMask mask, uint8_t code) { return (mask & alarmBit(code)) != 0u; }
 
+// Display priority: the red LED cycle and the web alarm list both use this order.
+constexpr uint8_t kAlarmPriority[] = {kAlarmWatchdogLatch, kAlarmSensor, kAlarmLvc, kAlarmTempLow,
+                                      kAlarmTempHigh,      kAlarmFailToCool, kAlarmClock, kAlarmVoltage};
+constexpr uint8_t kAlarmCount = sizeof(kAlarmPriority) / sizeof(kAlarmPriority[0]);
+
+// Short name for the serial STATUS line, e.g. "SENSOR".
+const char* alarmName(uint8_t code);
+// Full title for the web page, e.g. "Temperature sensor fault".
+const char* alarmTitle(uint8_t code);
+
 bool isTempReadValid(float tempC);
 bool isVoltsValid(float volts);
 bool isCurrentValid(float amps);
