@@ -111,7 +111,7 @@ constexpr uint32_t kWdtLatchClearMs = 60000;
 constexpr const char* kWdtLatchNvsKey = "wdt_latch";
 
 // ---- Web access point (design section 11, Phase 2) --------------------------
-constexpr const char* kApSsid = "CoolerThermostat";
+constexpr const char* kApSsid = "CoolerThermostat-AP";
 constexpr uint8_t kApChannel = 1;
 constexpr uint8_t kApMaxClients = 1;          // one browser at a time, as the matrix clock
 constexpr uint32_t kApWaitClientMs = 30000;   // AP closes if no client joins in this time

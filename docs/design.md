@@ -265,7 +265,7 @@ Ten items. All are stored in NVS from Phase 1 (review point 6). Settings must su
 | `lowHard` | 1.0 °C | fixed range 0–5 °C (test build, 8.6, widens it); must be < minSet | 1 (serial), 2 (page) |
 | `highHard` | 6.0 °C | fixed range 3–10 °C (test build, 8.6, widens it); must be > maxSet | 1 (serial), 2 (page) |
 | `lvcCut` | 11.5 V | 10.0–13.0 V | 1 (serial), 2 (page) |
-| `lvcRestore` | 12.5 V | ≥ lvcCut + 0.5 V | 1 (serial), 2 (page) |
+| `lvcRestore` | 12.5 V | ≥ lvcCut + 0.5 V; ≤ 14.5 V (risk 19, approved 2026-10-30) | 1 (serial), 2 (page) |
 | `mode` | AUTO | AUTO or MANUAL | 1 (serial), 2 (page) |
 | `manualOn` | OFF | ON or OFF | 1 (serial), 2 (page) |
 | `tzIndex` | Eastern (matching matrix clock index 1) | TZ table from matrix clock | 1 (serial), 2 (page) |
@@ -433,19 +433,19 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 | Page | Phase | Content |
 |---|---|---|
 | Login | 2 | PIN entry |
-| Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); link to Menu; Exit. Check the data, then exit |
-| Menu | 2 | links to the settings pages and System. Built so new entries can be added later |
+| Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); link to Menu; Save & Exit and Cancel & Exit (11.4); plain Exit |
+| Menu | 2 | links to the settings pages and System; Save & Exit and Cancel & Exit (11.4). No plain Exit, which is on Main and System only. Built so new entries can be added later |
 | System | 2 | health line (`GAP=`, RAM since boot); Exit and reboot (with confirmation) |
-| Temperature settings | 2 | min and max setpoints, hard limits, LVC cut-off and restore, mode, manual ON/OFF, temperature offset; save with validation; exit to main |
-| Clock settings | 2 | time zone, date, time (copied from the matrix clock page) |
+| Temperature settings | 2 | min and max setpoints, mode, manual ON/OFF, temperature offset, hard limits, LVC cut-off and restore; Apply and Menu buttons (11.4, 11.5) |
+| Clock settings | 2 | time zone, date and time; Apply and Menu buttons (11.5) |
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
 | Graph | 4 | section 9.5 |
 | Log download | 4 | CSV |
-| Factory reset | 2 | reached from the System page; with confirmation, all settings (8.3) |
+| Factory reset | 2 | reached from the System page; a warning page, then a second cautionary confirm, then reset, all settings (8.3, 11.5) |
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
-Layout decided (2026-10-29). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: one Save button per page, validated before writing to NVS. PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 graph page design is still open. The JSON status endpoint (11.3) fields are fixed by this layout.
+Layout decided (2026-10-29). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: an Apply button and a Menu button on each page, validated, applied to the running controller only (11.4, 11.5). PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 graph page design is still open. The JSON status endpoint (11.3) fields are fixed by this layout.
 
 ### 11.3 Alarm list on the main page (proposed, pending approval)
 
@@ -455,6 +455,42 @@ Layout decided (2026-10-29). The user prefers the simple matrix clock style. Mai
 - The list is built from the same alarm set that drives the LED, so the page and the LED cannot disagree.
 - Refresh: the main page polls a small JSON status endpoint every 2 s while open. Live values and the alarm list both come from that endpoint. The endpoint is rebuilt from fixed buffers, like the pages.
 - The alarm list is read-only. Clearing happens by the alarm conditions clearing (section 7), not from the page.
+
+### 11.4 Save and exit scheme (decided 2026-10-30, follows the matrix clock)
+
+- Settings pages (Temperature, Clock) have an **Apply** button and a **Menu** button. Apply validates the values and changes the running controller only. Nothing is written to NVS. Menu returns to the Menu page and neither applies nor discards. The page says "applied, use Save & Exit to keep them".
+- The running settings are compared with the NVS copy. A counter of changed settings drives the "unsaved changes" message. Stage 1 has no settings, so the count is 0.
+- **Save & Exit** and **Cancel & Exit** appear on Main and on Menu. Plain **Exit** stays on Main and System (D-77); Menu has no plain Exit (user, 2026-10-30). Confirm pages have a **Back** button (not Cancel) that returns to the page of origin. Login Cancel stays a plain close with no save.
+- Save & Exit and Cancel & Exit both open the shared confirm page (the D-77 confirm page, styled as in D-78). The reason is passed to it as a query parameter, `reason=save` or `reason=cancel`.
+  - Save & Exit confirm: "Save N changes and exit?" with the count N, then Confirm and Cancel.
+  - Cancel & Exit confirm: "Discard N unsaved changes and exit?" with the count N, then Confirm and Cancel.
+- Confirm (POST `/exit` with the same reason) runs the action and closes the AP:
+  - save: write NVS, then close.
+  - cancel: reload settings from NVS, then close.
+- Cancel on the confirm page returns to the page the user came from (Main or Menu). Changes stay pending.
+- Inactivity timeout or the 5 min limit closes the AP with pending changes **discarded** (reload from NVS). It does not save.
+- The NVS write happens only on a confirmed Save & Exit.
+
+---
+
+### 11.5 Stage 2 pages (approved 2026-10-30)
+
+**Temperature settings.** Fields: `minSet`, `maxSet`, `lowHard`, `highHard`, `lvcCut`, `lvcRestore`, `mode`, `manualOn`, `tempOffset` (8.1). Apply checks every rule in 8.1. If any rule fails, the whole Apply is rejected, the message names the field, and nothing changes. The page shows the live raw and corrected temperature above the offset field (8.2).
+- Hard limits and LVC are editable on the web (user, 2026-10-30), inside the fixed release ranges in 8.1. Loosening a hard limit is a safety risk, so it goes to the risk review (section 15) before the build.
+- Apply takes effect on the next control cycle. A changed hard limit or LVC on a running cooler is applied at once.
+
+**Clock settings.** Layout as the matrix clock's "Date & Time" page (`MatrixClock_Config.cpp`, page id `datetime`; user: same design, return to Menu). The page has:
+- **Time Zone** select, set to the current `tzIndex` (`kTimezoneTable`, Canadian zones).
+- **Date / Time (local)** datetime-local box, pre-filled with the current local time (YYYY-MM-DDTHH:MM). Pressing it opens the phone's date and time picker.
+- **Reset** (reloads the page from the controller's current time zone and time; discards unapplied edits), **Apply** and **Menu** buttons. The user asked for Apply and Menu in place of the matrix clock's Check button (approved 2026-10-30). The iOS checkmark on the date picker only confirms the picker; it is not a page button.
+
+The matrix clock stages the date/time when the field is posted and sets the DS3231 (and the system time) in the same submit. Here the DS3231 time is set on Apply. It is a hardware action, not a saved setting, so it is not written to NVS. The time zone is validated on Apply and saved only on Save & Exit, as in 11.4.
+
+**Factory reset.** Reached from the System page (11.2).
+1. The Factory reset page lists each setting in 8.3 as **current → default** (for example `Max setpoint 6.0 °C → 5.0 °C`; unchanged items are marked "unchanged"). The defaults come from the same constants the reset uses, so the list cannot drift. It also lists what is kept (energy totals, the log, the DS3231 time and the calibration constants). It has one button, **Factory reset**, and a Back button to System.
+2. The button opens a cautionary confirm page (user request). The page is red, says the reset cannot be undone, and repeats the same current → default list, so the user sees the exact changes before confirming. It has **Reset to defaults** (POST) and **Back**. Back returns to System and runs nothing.
+3. Reset to defaults runs the reset in one NVS write (8.3), then reboots and shows a result page, as for Reboot.
+- The confirm page also requires the word `RESET` to be typed (Q9, approved 2026-10-30, as the serial command does).
 
 ---
 
@@ -472,6 +508,7 @@ Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
 | Q6 | No-control energy | Define "theoretical energy if there was no temperature control" as mean ON power × elapsed time? [yes] |
 | Q7 | Failure to cool | On a failure-to-cool alarm, force the cooler OFF, or only alarm and keep controlling? [alarm only] |
 | Q8 | Alarm codes | Accept the flash table in section 7, including code 7 for an invalid 12 V reading? Code 8 (watchdog latch) priority: first in the cycle. [accept; decided 2026-10-29: code 8 first] |
+| Q9 | Factory reset confirm | After the cautionary page, also require typing `RESET` (as the serial command does)? [yes, typed RESET] **Approved: yes (2026-10-30).** |
 
 Decisions already taken and not asked again: hysteresis band and defaults (D-03, D-13), hard limit defaults and adjustability (D-12), LVC 11.5/12.5 (D-14), log in flash with batch writes (D-15), 10 sensor failures (D-16), 60 min failure to cool (D-17), heartbeat LED (D-18), Phase 4 scope (D-20).
 
@@ -521,8 +558,16 @@ Sources: ESP32-S2 Series Datasheet v1.9 (Espressif) and IRLZ44N HEXFET datasheet
 | 14 | Watchdog API | Open | Watchdog calls differ across Arduino-ESP32 versions. Pinned version is 2.0.x (D-01). | Confirm in Phase 1. |
 | 15 | OTA rollback and partitions (16) | Open | Rollback support in the Arduino-ESP32 2.0.x build not confirmed. Changing the partition table later needs a USB erase, which wipes NVS and the log. | Confirm and fix the partition table in Phase 1. |
 | 16 | Failure to cool (Q7), no stuck-sensor detector (5) | Accepted | Design choices: alarm only, no stuck-sensor detector. | None. |
+| 17 | Web-editable hard limits (Stage 2) | Open (design) | Loosening `lowHard` removes the freeze protection, and tightening it can stop the cooler from running. The web can set any value in the fixed range (lowHard 0–5 °C, highHard 3–10 °C). Validation (8.1) keeps `minSet ≥ lowHard + 1` and `maxSet ≤ highHard − 1`. | Apply rejects any out-of-range or rule-breaking value, and changes nothing. Reject non-numeric input (NaN, empty, extra text). Test each boundary in native tests (test-plan B3). |
+| 18 | Temperature offset masks the low hard limit | Decided (user, 2026-10-30): option (b) | With `tempOffset = +3.0 °C`, the corrected reading is 3 °C above the real temperature. The low hard limit (`lowHard`) then trips about 3 °C later than the real temperature would require. A cooler set near 0 °C can drop to freezing before the alarm and forced OFF. A negative offset errs on the safe side. | Keep ±3.0 °C. The low hard limit check also uses the raw reading, so the cooler is forced OFF when either reading is below `lowHard`. The raw value is used only for this check and is not stored or logged (8.2). Native test: each case of corrected/raw below/above `lowHard`. |
+| 19 | LVC range and setting it too low or high (Stage 2) | Decided (user, 2026-10-30) | `lvcCut` 10.0–13.0 V. A cut-off of 10.0 V lets a lead-acid battery discharge deeply before the cooler stops (battery damage, not a fire risk). A cut-off of 13.0 V stops the cooler under normal load (about 12.0–12.2 V), so it never runs. Both are user errors that fail safe (cooler OFF, or battery kept higher). | `lvcRestore` upper bound 14.5 V added to 8.1 (approved). The page shows a warning if `lvcCut` is outside 11.0–12.0 V. Apply stays allowed. |
+| 20 | Settings snapshot consistency (Stage 2) | Open (design) | The web task and the control task share the settings. A half-applied set (for example `minSet` changed, `maxSet` not yet) could give a wrong band for one cycle. | Build the new set in a copy, validate it, then swap it in one step at the start of a scheduler pass. The control task reads only the active copy. No heap use in the control loop (CLAUDE rule 7). |
+| 21 | Settings writes without login (Stage 2) | Open (design) | Apply, Factory reset and Clock set are POST routes. A route without the login check could change settings from outside the PIN login. | Every new route calls `requireLogin()` first, as the existing routes do. Native and device check: a POST without login is refused (test-plan B3). |
+| 22 | Clock set from the web (Stage 2) | Open (design) | A bad date (before 2024, or unparsed) makes the DS3231 time invalid (5, clock fault alarm). Setting the clock backwards can give repeated timestamps in the log. | Reject years before 2024 and after 2099, and any unparsed string, as Apply rejects bad settings. Log a clock-set event with the old and new time. Accept a backwards change only with the log note. |
+| 23 | Factory reset from the web (Stage 2) | Open (design) | The reset clears the hard limits, the LVC values, the offset and the time zone. A reset while the cooler runs leaves the cooler under the default limits (1 °C and 6 °C). Accidental reset. Partial NVS write on power loss. | Two-page confirm plus typed `RESET` (Q9, approved). The reset is one NVS write (8.3). Values are validated on load, and a bad value falls back to its default with a boot warning (6.2). Power loss during the write leaves the old or the new values, never a mix of invalid ones. |
+| 24 | Unapplied edits lost on power cycle (Stage 2) | Accepted (design) | Apply changes only the running controller (11.4). A power cut before Save & Exit loses the edits, and the stored values come back. | None. This is intended: the user sees "applied, use Save & Exit to keep them". |
 
-**Open for you:** item 9 (third ACS712 point, 1–2 A 12 V bulb, you are sourcing it). Item 7 needs the boot-log check (PSRAM mode). Battery margin (item 10) uses the assumption 12.6 V at 100% state of charge (A27); confirm with the first on-boat log.
+**Open for you:** item 9 (third ACS712 point, 1–2 A 12 V bulb, you are sourcing it). Item 7 needs the boot-log check (PSRAM mode). Battery margin (item 10) uses the assumption 12.6 V at 100% state of charge (A27); confirm with the first on-boat log. Stage 2 risks 17–24 (section 15) are tested in B2-15 to B2-20 of the test plan.
 
 ---
 

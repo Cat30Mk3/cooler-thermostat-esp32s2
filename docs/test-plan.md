@@ -195,6 +195,14 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | B2-11 | Heap | Read the free heap before, after 100 page loads, and after the AP closes. | Free heap returns to within 2 KB of the baseline. |
 | B2-12 | Page transitions | Main to Menu, Menu to Main, Menu to System, System to Menu, Cancel on the Exit and Reboot confirm pages. Time each on the PC clock. | Each transition near instant in both directions. Earlier link-based navigation took about 6 s. Result 2026-10-29: pass (user phone test, D-78). |
 | B2-13 | Exit and reboot pages | Exit confirm and Reboot confirm: Cancel, then trigger again and accept. | Cancel returns with no delay. Accept shows the result page and the action runs. Result 2026-10-29: pass (user phone test). Save / Exit scheme not in Stage 1 (D-78). |
+| B2-14 | Save and cancel exit (D-79) | On Main and on Menu: Save &amp; Exit and Cancel &amp; Exit each open the confirm page with the matching title, button and text ("Save 0 changes..." / "Discard 0 unsaved changes..."). Back on the confirm page returns to the page of origin (Main or Menu) with no delay. Save or Cancel &amp; Exit closes the AP. Plain Exit from Main and System shows "Close the web access point now?". Menu has no plain Exit. Login Cancel still closes. | Device test 2026-10-30: pass for Save &amp; Exit and Cancel &amp; Exit from both pages, and for the Back label and Menu Exit removal (user). |
+| B2-15 | Settings range checks (Stage 2, risk 17) | Native test, each boundary of 8.1: `minSet`/`maxSet` bands, `lowHard`, `highHard`, `lvcCut`, `lvcRestore` (≤ 14.5 V, ≥ `lvcCut` + 0.5 V), `tempOffset` (±3.0 in 0.1 steps). Also non-numeric, empty and out-of-order input. | Rejected values name the field and nothing changes. Valid boundary values accepted. |
+| B2-16 | Offset and low limit (risk 18) | Native test: corrected above and raw below `lowHard` forces OFF; corrected below and raw above does not. | Forced OFF whenever either reading is below `lowHard`. |
+| B2-17 | Snapshot swap (risk 20) | Native test: a settings set rejected by validation leaves the active set unchanged; a valid set takes effect on the next pass. | No half-applied set. |
+| B2-18 | Login on POST routes (risk 21) | Device: without login, POST Apply, Clock set, and Factory reset each refused. | Each refused, nothing changes. |
+| B2-19 | Clock set (risk 22) | Device: set a valid date and time; set a year before 2024 (rejected). Check the log note and the DS3231 time after a reboot. | Valid set stored on DS3231; bad year rejected; clock-set event logged. |
+| B2-20 | Factory reset (risk 23) | Device: Factory reset, Back, then typed RESET confirm. Check every 8.1 value returns to default. Power cut during the write is not tested; the code path is reviewed. | Defaults restored after reboot; the energy totals and log are kept. |
+
 
 **Layout gate:** the main page layout (design 11.2) must be approved before B2-05 and B2-06 are run.
 

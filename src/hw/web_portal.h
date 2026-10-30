@@ -31,6 +31,8 @@ class Portal {
   void postLogin();
   void jsonStatus();
   void exitPortal();
+  void exitConfirm();
+  void applyExitChoice(const String& reason);
   void rebootDevice();
 
   app::Live& live_;
