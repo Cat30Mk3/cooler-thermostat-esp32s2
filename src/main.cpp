@@ -86,6 +86,7 @@ void updateAnalog() {
 void serviceSensor(uint32_t nowMs) {
   if (!g_sensor.service(nowMs)) return;
   g_live.rawTempC = g_sensor.lastRawC();
+  g_live.rawValid = g_sensor.lastValid();
   if (g_sensor.lastValid()) {
     g_live.tempC = g_live.rawTempC + g_live.settings.tempOffsetC;
     g_live.haveGoodTemp = true;
@@ -102,6 +103,8 @@ void runControl(uint32_t nowMs) {
 
   control::Inputs in{};
   in.tempC = g_live.tempC;
+  in.tempRawC = g_live.rawTempC;
+  in.rawValid = g_live.rawValid;
   in.sensorFault = g_live.sensorFault;
   in.volts = g_live.volts;
   in.voltsValid = g_live.voltsValid;

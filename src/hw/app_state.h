@@ -37,6 +37,7 @@ struct Live {
 
   // Readings
   float rawTempC;
+  bool rawValid;  // rawTempC came from a good read (used for the low-limit check)
   float tempC;  // corrected, last good value
   bool haveGoodTemp;
   bool sensorFault;

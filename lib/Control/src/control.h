@@ -21,6 +21,8 @@ struct Settings {
 
 struct Inputs {
   float tempC;        // last good, corrected temperature
+  float tempRawC;     // last good, uncorrected reading (risk 18: low limit only)
+  bool rawValid;      // tempRawC is from a good reading; if false, only tempC is checked
   bool sensorFault;   // from faults::SensorFaultCounter
   float volts;        // 12 V reading
   bool voltsValid;    // faults::isVoltsValid(volts)

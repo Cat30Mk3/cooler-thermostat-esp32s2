@@ -48,6 +48,7 @@ constexpr float kVoltsValidMin = 6.0f;            // inclusive
 constexpr float kVoltsValidMax = 16.0f;           // inclusive
 constexpr float kCurrentValidMaxA = 5.0f;         // inclusive, both signs (D-45, D-47)
 constexpr int kClockMinYear = 2024;
+constexpr int kClockMaxYear = 2099;
 
 // ---- Control (design section 4) ---------------------------------------------
 constexpr uint32_t kLvcDebounceS = 10;            // trip and restore debounce
@@ -87,8 +88,11 @@ constexpr float kHighHardMaxC = 10.0f;
 #endif
 constexpr float kSetpointMinC = -55.0f;          // minSet and maxSet, proposed: sensor range
 constexpr float kSetpointMaxC = 125.0f;
-constexpr float kLvcMinV = 10.0f;                // lvcCut 10.0-13.0 V (design 8.1); lvcRestore upper bound proposed
-constexpr float kLvcMaxV = 13.0f;
+constexpr float kLvcMinV = 10.0f;                // lvcCut and lvcRestore lower bound (design 8.1)
+constexpr float kLvcMaxV = 13.0f;                // lvcCut upper bound (design 8.1)
+constexpr float kLvcRestoreMaxV = 14.5f;         // lvcRestore upper bound (design 8.1, D-81 / risk 19)
+constexpr float kLvcWarnMinV = 11.0f;            // lvcCut outside this band gets a warning, not a rejection
+constexpr float kLvcWarnMaxV = 12.0f;
 
 // ---- Alarm LED pattern (design section 7) -----------------------------------
 constexpr uint32_t kAlarmBlinkOnMs = 250;

@@ -13,6 +13,8 @@ control::Settings manualSettings(bool on) { return control::Settings{3.0f, 5.0f,
 control::Inputs makeInputs(uint32_t nowS, float tempC, const control::Settings& s) {
   control::Inputs in{};
   in.tempC = tempC;
+  in.tempRawC = tempC;
+  in.rawValid = true;
   in.sensorFault = false;
   in.volts = 12.5f;
   in.voltsValid = true;
@@ -317,6 +319,45 @@ void test_d75_clearing_latch_restores_manual_on(void) {
   TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmWatchdogLatch));
 }
 
+// B2-16 (risk 18): either reading below lowHard forces OFF; both above does not.
+void test_b2_16_raw_below_low_limit_forces_off(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 2.0f, manualSettings(true));
+  in.tempRawC = 0.5f;
+  control::Output out = c.step(in);
+  TEST_ASSERT_FALSE(out.coolerOn);
+  TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmTempLow));
+}
+
+void test_b2_16_corrected_below_low_limit_forces_off(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 0.5f, manualSettings(true));
+  in.tempRawC = 2.0f;
+  control::Output out = c.step(in);
+  TEST_ASSERT_FALSE(out.coolerOn);
+  TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmTempLow));
+}
+
+void test_b2_16_both_above_low_limit_does_not_force_off(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 2.0f, manualSettings(true));
+  in.tempRawC = 2.0f;
+  control::Output out = c.step(in);
+  TEST_ASSERT_TRUE(out.coolerOn);
+  TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmTempLow));
+}
+
+// With no good raw reading the raw value is ignored, so a raw glitch cannot trip temp-low.
+void test_b2_16_invalid_raw_reading_is_ignored(void) {
+  control::Controller c;
+  control::Inputs in = makeInputs(0, 2.0f, manualSettings(true));
+  in.tempRawC = 0.5f;
+  in.rawValid = false;
+  control::Output out = c.step(in);
+  TEST_ASSERT_TRUE(out.coolerOn);
+  TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmTempLow));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_n1_01_turns_on_at_maxset_not_below);
@@ -341,5 +382,9 @@ int main(void) {
   RUN_TEST(test_d75_latch_forces_off_in_auto);
   RUN_TEST(test_d75_latch_keeps_other_alarms_visible);
   RUN_TEST(test_d75_clearing_latch_restores_manual_on);
+  RUN_TEST(test_b2_16_raw_below_low_limit_forces_off);
+  RUN_TEST(test_b2_16_corrected_below_low_limit_forces_off);
+  RUN_TEST(test_b2_16_both_above_low_limit_does_not_force_off);
+  RUN_TEST(test_b2_16_invalid_raw_reading_is_ignored);
   return UNITY_END();
 }

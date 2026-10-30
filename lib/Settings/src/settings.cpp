@@ -112,8 +112,8 @@ Error checkField(const Values& v, Field f) {
     case Field::kLvcCut:
       return inRange(v.lvcCutV, cfg::kLvcMinV, cfg::kLvcMaxV) ? Error::kNone : Error::kRangeLvcCut;
     case Field::kLvcRestore:
-      return inRange(v.lvcRestoreV, cfg::kLvcMinV, cfg::kLvcMaxV) ? Error::kNone
-                                                                  : Error::kRangeLvcRestore;
+      return inRange(v.lvcRestoreV, cfg::kLvcMinV, cfg::kLvcRestoreMaxV) ? Error::kNone
+                                                                         : Error::kRangeLvcRestore;
     case Field::kTzIndex:
       return v.tzIndex <= cfg::kTzIndexMax ? Error::kNone : Error::kRangeTzIndex;
     case Field::kTempOffset: {
@@ -237,6 +237,46 @@ Error applyKey(Values& v, const char* key, const char* text) {
   if (e != Error::kNone) return e;
   v = candidate;
   return Error::kNone;
+}
+
+Error setField(Values& v, const char* key, const char* text) {
+  Field f = Field::kMinSet;
+  if (!findField(key, f)) return Error::kUnknownKey;
+  Values candidate = v;
+  if (!parseField(candidate, f, text)) return Error::kParse;
+  const Error e = checkField(candidate, f);
+  if (e != Error::kNone) return e;
+  v = candidate;
+  return Error::kNone;
+}
+
+bool lvcCutWarning(float lvcCutV) {
+  return lvcCutV < cfg::kLvcWarnMinV || lvcCutV > cfg::kLvcWarnMaxV;
+}
+
+size_t countDifferences(const Values& a, const Values& b) {
+  size_t n = 0;
+  for (size_t i = 0; i < kFieldCount; ++i) {
+    char textA[kBufCap];
+    char textB[kBufCap];
+    const Field f = static_cast<Field>(i);
+    formatValue(a, f, textA, sizeof textA);
+    formatValue(b, f, textB, sizeof textB);
+    if (strcmp(textA, textB) != 0) ++n;
+  }
+  return n;
+}
+
+void Staged::stage(const Values& v) {
+  value_ = v;
+  pending_ = true;
+}
+
+bool Staged::takeStaged(Values& out) {
+  if (!pending_) return false;
+  out = value_;
+  pending_ = false;
+  return true;
 }
 
 bool formatField(const Values& v, const char* key, char* buf, size_t cap) {

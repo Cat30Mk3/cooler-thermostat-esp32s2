@@ -82,7 +82,7 @@ void test_n1_21_each_range_rule_rejected_on_apply(void) {
   assertError(Error::kRangeLowHard, settings::applyKey(v, "lowHard", "6"));
   assertError(Error::kRangeHighHard, settings::applyKey(v, "highHard", "11"));
   assertError(Error::kRangeLvcCut, settings::applyKey(v, "lvcCut", "9.5"));
-  assertError(Error::kRangeLvcRestore, settings::applyKey(v, "lvcRestore", "13.5"));
+  assertError(Error::kRangeLvcRestore, settings::applyKey(v, "lvcRestore", "14.6"));
   assertError(Error::kRangeTzIndex, settings::applyKey(v, "tzIndex", "6"));
   assertError(Error::kRangeTempOffset, settings::applyKey(v, "tempOffset", "3.5"));
   TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "0.15") != Error::kNone);
@@ -198,10 +198,70 @@ void test_error_text_is_available_for_every_code(void) {
   TEST_ASSERT_NOT_NULL(settings::errorText(Error::kStoreWrite));
 }
 
+void test_b2_15_lvc_restore_upper_bound_is_14_5(void) {
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "lvcRestore", "14.5"));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 14.5f, v.lvcRestoreV);
+  assertError(Error::kRangeLvcRestore, settings::applyKey(v, "lvcRestore", "14.6"));
+}
+
+void test_b2_15_lvc_cut_upper_bound_is_13_0(void) {
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "lvcRestore", "14.5"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "lvcCut", "13.0"));
+  assertError(Error::kRangeLvcCut, settings::applyKey(v, "lvcCut", "13.1"));
+}
+
+void test_b2_15_set_field_range_only_then_check_whole_candidate(void) {
+  settings::Values v = settings::defaults();
+  // lowHard 4.0 alone breaks minSet (3.0) but is in range, so setField accepts it.
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "lowHard", "4.0"));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 4.0f, v.lowHardC);
+  TEST_ASSERT_EQUAL(Error::kMinSetVsLowHard, settings::check(v));
+  assertError(Error::kRangeLowHard, settings::setField(v, "lowHard", "6"));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 4.0f, v.lowHardC);
+  assertError(Error::kUnknownKey, settings::setField(v, "nope", "1"));
+  assertError(Error::kParse, settings::setField(v, "lowHard", "abc"));
+}
+
+void test_b2_15_lvc_cut_warning_band(void) {
+  TEST_ASSERT_FALSE(settings::lvcCutWarning(11.0f));
+  TEST_ASSERT_FALSE(settings::lvcCutWarning(12.0f));
+  TEST_ASSERT_TRUE(settings::lvcCutWarning(10.9f));
+  TEST_ASSERT_TRUE(settings::lvcCutWarning(12.1f));
+}
+
+void test_b2_15_count_differences_uses_stored_text(void) {
+  settings::Values a = settings::defaults();
+  settings::Values b = settings::defaults();
+  TEST_ASSERT_EQUAL(0u, settings::countDifferences(a, b));
+  b.minSetC = 3.5f;
+  b.tzIndex = 4;
+  TEST_ASSERT_EQUAL(2u, settings::countDifferences(a, b));
+}
+
+void test_b2_15_staged_candidate_is_taken_once(void) {
+  settings::Staged staged;
+  settings::Values out = settings::defaults();
+  TEST_ASSERT_FALSE(staged.takeStaged(out));
+  settings::Values next = settings::defaults();
+  next.maxSetC = 6.0f;
+  staged.stage(next);
+  TEST_ASSERT_TRUE(staged.takeStaged(out));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, out.maxSetC);
+  TEST_ASSERT_FALSE(staged.takeStaged(out));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_defaults_match_design_and_pass_check);
   RUN_TEST(test_n1_21_each_range_rule_rejected_on_apply);
+  RUN_TEST(test_b2_15_lvc_restore_upper_bound_is_14_5);
+  RUN_TEST(test_b2_15_lvc_cut_upper_bound_is_13_0);
+  RUN_TEST(test_b2_15_set_field_range_only_then_check_whole_candidate);
+  RUN_TEST(test_b2_15_lvc_cut_warning_band);
+  RUN_TEST(test_b2_15_count_differences_uses_stored_text);
+  RUN_TEST(test_b2_15_staged_candidate_is_taken_once);
   RUN_TEST(test_n1_21_each_cross_rule_rejected_on_apply);
   RUN_TEST(test_n1_21_parse_and_unknown_key_rejected);
   RUN_TEST(test_n1_21_rejected_apply_leaves_values_unchanged);

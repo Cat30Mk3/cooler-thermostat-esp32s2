@@ -57,6 +57,28 @@ Error check(const Values& v);
 // Sets one key from text on a copy, then checks the copy. v is unchanged on error.
 Error applyKey(Values& v, const char* key, const char* text);
 
+// Sets one key with the range check only. Cross rules are not checked, so a form can set
+// several keys and call check() once on the whole candidate. v is unchanged on error.
+Error setField(Values& v, const char* key, const char* text);
+
+// True when lvcCut is outside the 11.0-12.0 V band (a warning, not a rejection).
+bool lvcCutWarning(float lvcCutV);
+
+// Number of the ten stored settings whose formatted text differs between a and b.
+size_t countDifferences(const Values& a, const Values& b);
+
+// One pending candidate, handed from the portal to the control loop. The loop takes it
+// once per pass, so the active settings change between passes only.
+class Staged {
+ public:
+  void stage(const Values& v);
+  bool takeStaged(Values& out);
+
+ private:
+  Values value_{};
+  bool pending_ = false;
+};
+
 // Formats one key into buf. Returns false if buf is too small or the key is unknown.
 bool formatField(const Values& v, const char* key, char* buf, size_t cap);
 

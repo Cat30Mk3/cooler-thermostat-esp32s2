@@ -29,7 +29,7 @@ Output Controller::step(const Inputs& in) {
   } else if (lvcTripped_) {
     forceOff = true;
     primary = faults::alarmBit(faults::kAlarmLvc);
-  } else if (in.tempC < s.lowHardC) {
+  } else if (in.tempC < s.lowHardC || (in.rawValid && in.tempRawC < s.lowHardC)) {
     forceOff = true;
     primary = faults::alarmBit(faults::kAlarmTempLow);
   } else if (s.manualMode) {
