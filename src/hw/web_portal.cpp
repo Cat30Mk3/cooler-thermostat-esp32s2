@@ -10,7 +10,6 @@
 #include "clock_set.h"
 #include "config.h"
 #include "faults.h"
-#include "gap_trace.h"
 #include "secrets.h"
 #include "settings.h"
 
@@ -501,7 +500,6 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
 void Portal::service(uint32_t nowMs) {
   nowMs_ = nowMs;
   session_.tick(nowMs);
-  GAP_MARK("portal-tick");
 
   if (exitPending_ && static_cast<int32_t>(nowMs - exitAtMs_) >= 0) {
     exitPending_ = false;
@@ -510,14 +508,11 @@ void Portal::service(uint32_t nowMs) {
   if (rebootPending_ && static_cast<int32_t>(nowMs - rebootAtMs_) >= 0) {
     ESP.restart();
   }
-  GAP_MARK("portal-exit");
 
   if (session_.isOpen() && !running_) {
     start();
-    GAP_MARK("portal-start");
   } else if (!session_.isOpen() && running_) {
     stop();
-    GAP_MARK("portal-stop");
   }
   if (!running_) return;
 
@@ -525,12 +520,9 @@ void Portal::service(uint32_t nowMs) {
   const uint8_t stations = WiFi.softAPgetStationNum();
   if (stations > lastStations_) session_.touch(nowMs);
   lastStations_ = stations;
-  GAP_MARK("portal-stations");
 
   dns_.processNextRequest();
-  GAP_MARK("portal-dns");
   server_.handleClient();
-  GAP_MARK("portal-http");
 }
 
 void Portal::start() {

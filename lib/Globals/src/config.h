@@ -130,12 +130,4 @@ constexpr uint8_t kApIp[4] = {192, 168, 4, 1};
 constexpr size_t kStatusJsonBytes = 1024;     // fixed buffer for the /status reply
 constexpr size_t kSettingsJsonBytes = 768;    // fixed buffer for the /settings reply
 
-// ---- Loop-gap trace (D-90, temporary diagnostic) -----------------------------
-// GAP_TRACE is set by the lolin_esp32s2_mini_gap environment (platformio.ini). When 0, the
-// trace compiles to nothing. A pass longer than kGapTraceMs prints the slowest step.
-#ifndef GAP_TRACE
-#define GAP_TRACE 0
-#endif
-constexpr uint32_t kGapTraceMs = 500;
-
 }  // namespace cfg

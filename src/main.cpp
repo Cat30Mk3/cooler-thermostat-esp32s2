@@ -14,7 +14,6 @@
 #include "hw/app_state.h"
 #include "hw/board_io.h"
 #include "hw/clock_rtc.h"
-#include "hw/gap_trace.h"
 #include "hw/nvs_store.h"
 #include "hw/serial_cli.h"
 #include "hw/temp_sensor.h"
@@ -194,54 +193,40 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
-  GAP_BEGIN();
 
   // Web Apply staged new settings during the last portal pass. Taking them here, before the
   // control pass, keeps every control pass on one consistent snapshot.
   settings::Values staged;
   if (g_live.stagedSettings.takeStaged(staged)) g_live.settings = staged;
-  GAP_MARK("staged");
 
   if (!g_live.wdtHang) {
     board_io::feedWatchdog();
     g_feedGap.feed(now);
     g_live.worstFeedGapMs = g_feedGap.worstMs();
   }
-  GAP_MARK("feed");
 
   serviceSensor(now);
-  GAP_MARK("sensor");
   g_console.service();
-  GAP_MARK("console");
 
   if (board_io::apButtonPressed(now)) g_apSession.pressButton(now);
-  GAP_MARK("ap-button");
 
   if (g_wdtLatch.tick(now) == wdt_latch::Write::kClear) {
     if (!storeWdtLatch(false)) Serial.println("WARNING: could not clear watchdog latch in NVS");
     Serial.println("Watchdog latch cleared after 1 min uptime");
   }
   g_live.wdtLatched = g_wdtLatch.latched();
-  GAP_MARK("wdt-latch");
 
   if (g_adcTask.due(now)) updateAnalog();
-  GAP_MARK("adc");
   if (g_clockTask.due(now)) updateClock();
-  GAP_MARK("clock");
   if (g_controlTask.due(now)) runControl(now);
-  GAP_MARK("control");
   if (g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));
-  GAP_MARK("alarm-led");
 #ifdef TEST_BUILD
   if (g_heartbeatTask.due(now)) {
     g_heartbeatOn = !g_heartbeatOn;
     board_io::setHeartbeat(g_heartbeatOn);
   }
-  GAP_MARK("heartbeat");
 #endif
   if (g_statusTask.due(now)) serial_cli::printStatus(g_live);
-  GAP_MARK("status");
   // Last in the pass so control and alarm tasks never wait behind web traffic.
   g_portal.service(now);
-  GAP_END("portal-tail");
 }
