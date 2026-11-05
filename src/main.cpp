@@ -36,6 +36,7 @@ web_portal::Portal g_portal(g_live, g_apSession, g_store, g_clock);
 scheduler::PeriodicTask g_adcTask(cfg::kAdcPeriodMs, 0);
 scheduler::PeriodicTask g_clockTask(cfg::kClockPeriodMs, 0);
 scheduler::PeriodicTask g_controlTask(cfg::kControlPeriodMs, 0);
+scheduler::PeriodicTask g_energyTask(cfg::kEnergyPeriodMs, 0);
 scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
 scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
 wdt_latch::Latch g_wdtLatch;
@@ -119,6 +120,35 @@ void runControl(uint32_t nowMs) {
   board_io::setCooler(g_live.coolerOn);
 }
 
+// Writes the energy totals to NVS. writeNow clears only after a successful write, so a
+// failed reset write is retried on the next pass.
+void flushEnergy(uint32_t nowS) {
+  char text[cfg::kEnergyRecordCap];
+  const size_t n = energy::encode(g_live.energyTotals, text, sizeof(text));
+  if (n == 0 || !g_store.write(cfg::kEnergyNvsKey, text)) {
+    Serial.println("WARNING: could not store energy totals");
+    return;
+  }
+  g_live.energyTotals.writeNow = false;
+  g_live.lastEnergyFlushS = nowS;
+}
+
+void runEnergy(uint32_t nowMs) {
+  const uint32_t nowS = nowMs / 1000u;
+  // Totals pause unless the clock, the 12 V reading and the current reading are all valid (A29).
+  const bool valid = g_live.clockValid && g_live.voltsValid && g_live.ampsValid;
+  const uint32_t dayIndex =
+      valid ? energy::dayIndexFromDate(g_live.clockNow.year(), g_live.clockNow.month(), g_live.clockNow.day())
+            : 0u;
+  const float powerW = g_live.volts * g_live.amps;
+  const float dtS = static_cast<float>(cfg::kEnergyPeriodMs) / 1000.0f;
+  energy::tick(g_live.energyTotals, valid, dayIndex, g_live.coolerOn, powerW, dtS);
+
+  if (g_live.energyTotals.writeNow || energy::flushDue(nowS, g_live.lastEnergyFlushS, cfg::kEnergyFlushS)) {
+    flushEnergy(nowS);
+  }
+}
+
 }  // namespace
 
 void setup() {
@@ -146,6 +176,15 @@ void setup() {
   // Baseline for the web Save/Cancel logic and the pending-change count.
   g_live.savedSettings = g_live.settings;
   loadCalibration(g_store, g_live.voltCal, g_live.ampCal);
+
+  // Energy totals (Phase 3). A missing record is a normal first boot; a stored record that
+  // fails to decode is reported and the totals start from zero.
+  energy::init(g_live.energyTotals);
+  char energyText[cfg::kEnergyRecordCap];
+  if (g_live.settingsLoaded && g_store.read(cfg::kEnergyNvsKey, energyText, sizeof(energyText)) &&
+      !energy::decode(energyText, g_live.energyTotals)) {
+    Serial.println("WARNING: stored energy totals invalid; totals start from zero");
+  }
 
   // Watchdog latch (D-75). Read before any I2C use, so a DS3231 or bus fault cannot hide it.
   // The reset reason sets the latch on the first task-watchdog reset of an event only.
@@ -219,6 +258,7 @@ void loop() {
   if (g_adcTask.due(now)) updateAnalog();
   if (g_clockTask.due(now)) updateClock();
   if (g_controlTask.due(now)) runControl(now);
+  if (g_energyTask.due(now)) runEnergy(now);
   if (g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));
 #ifdef TEST_BUILD
   if (g_heartbeatTask.due(now)) {

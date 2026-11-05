@@ -52,6 +52,8 @@ constexpr int kClockMinYear = 2024;
 // ---- Energy (design section 10, Phase 3) ------------------------------------
 constexpr float kEnergyNominalOnW = 45.6f;        // 3.8 A x 12 V, used until the first ON sample (A30)
 constexpr uint32_t kEnergyFlushS = 600;           // NVS flush interval, 10 min (Q5, A18)
+constexpr const char* kEnergyNvsKey = "energy";   // one text record, see energy::encode
+constexpr size_t kEnergyRecordCap = 256;          // buffer for the energy record text
 constexpr int kClockMaxYear = 2099;
 
 // ---- Control (design section 4) ---------------------------------------------
@@ -112,6 +114,7 @@ constexpr uint32_t kSensorRescanMs = 30000;      // re-search for the DS18B20 wh
 constexpr uint32_t kAdcPeriodMs = 250;
 constexpr uint32_t kClockPeriodMs = 1000;
 constexpr uint32_t kControlPeriodMs = 1000;
+constexpr uint32_t kEnergyPeriodMs = 1000;        // energy integration step (design 3, A32)
 constexpr uint32_t kAlarmLedPeriodMs = 20;
 constexpr uint32_t kHeartbeatPeriodMs = 500;
 constexpr uint32_t kSerialStatusPeriodMs = 5000;

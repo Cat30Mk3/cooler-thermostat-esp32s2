@@ -7,6 +7,7 @@
 
 #include "calibration.h"
 #include "control.h"
+#include "energy.h"
 #include "settings.h"
 
 namespace app {
@@ -61,6 +62,10 @@ struct Live {
   bool wdtLatched;  // watchdog latch set (D-75): cooler held OFF, alarm code 8
   uint32_t worstFeedGapMs;  // longest interval between watchdog feeds since boot (B1-20)
   control::Output out;
+
+  // Energy (Phase 3). Totals are flushed to NVS every kEnergyFlushS and on reset.
+  energy::State energyTotals;
+  uint32_t lastEnergyFlushS;  // uptime seconds of the last flush
 
   // Test build only (serial commands wdt-hang and lvc-sim)
   bool wdtHang;
