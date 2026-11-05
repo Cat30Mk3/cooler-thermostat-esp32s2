@@ -132,6 +132,35 @@ void test_b2_15_setpoints_round_to_hundredths(void) {
   TEST_ASSERT_FLOAT_WITHIN(0.0001f, 6.12f, v.maxSetC);
 }
 
+void test_b2_15_band_edges_accepted_and_just_outside_rejected(void) {
+  // setField checks only the field's own range, so these edges are not affected by the cross-rules.
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "lowHard", "0"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "lowHard", "5"));
+  assertError(Error::kRangeLowHard, settings::setField(v, "lowHard", "5.01"));
+  assertError(Error::kRangeLowHard, settings::setField(v, "lowHard", "-0.5"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "highHard", "3"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "highHard", "10"));
+  assertError(Error::kRangeHighHard, settings::setField(v, "highHard", "10.01"));
+  assertError(Error::kRangeHighHard, settings::setField(v, "highHard", "2.99"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "minSet", "-55"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "maxSet", "125"));
+  assertError(Error::kRangeMinSet, settings::setField(v, "minSet", "-55.01"));
+  assertError(Error::kRangeMaxSet, settings::setField(v, "maxSet", "125.01"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "lvcCut", "10"));
+  assertError(Error::kRangeLvcCut, settings::setField(v, "lvcCut", "9.9"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "lvcRestore", "10"));
+  assertError(Error::kRangeLvcRestore, settings::setField(v, "lvcRestore", "9.9"));
+}
+
+void test_b2_15_empty_value_rejected(void) {
+  settings::Values v = settings::defaults();
+  assertError(Error::kParse, settings::applyKey(v, "minSet", ""));
+  assertError(Error::kParse, settings::applyKey(v, "lvcCut", ""));
+  assertError(Error::kParse, settings::applyKey(v, "tempOffset", ""));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.0f, v.minSetC);
+}
+
 void test_n1_21_each_cross_rule_rejected_on_apply(void) {
   settings::Values v = settings::defaults();
   assertError(Error::kMinSetVsLowHard, settings::applyKey(v, "lowHard", "2.5"));
@@ -341,6 +370,8 @@ int main(void) {
   RUN_TEST(test_b2_15_offset_rounds_to_hundredths);
   RUN_TEST(test_b2_15_setpoints_round_to_hundredths);
   RUN_TEST(test_b2_15_lvc_rounds_to_tenths);
+  RUN_TEST(test_b2_15_band_edges_accepted_and_just_outside_rejected);
+  RUN_TEST(test_b2_15_empty_value_rejected);
   RUN_TEST(test_n1_21_each_cross_rule_rejected_on_apply);
   RUN_TEST(test_n1_21_parse_and_unknown_key_rejected);
   RUN_TEST(test_n1_21_rejected_apply_leaves_values_unchanged);
