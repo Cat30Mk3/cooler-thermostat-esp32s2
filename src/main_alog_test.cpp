@@ -2,8 +2,8 @@
 #include "globals.h"
 
 static unsigned long lastToggleMs = 0;
-static const unsigned long LOAD_ON_MS = 30000;
-static const unsigned long LOAD_OFF_MS = 10000;
+static const unsigned long LOAD_ON_MS = 5000;
+static const unsigned long LOAD_OFF_MS = 20000;
 
 static float readPinMv(uint8_t pin)
 {
