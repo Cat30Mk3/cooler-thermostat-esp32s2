@@ -5,3 +5,5 @@
 .vscode/ipch
 logs/
 include/secrets.h
+.vscode/
+*.code-workspace
