@@ -9,6 +9,7 @@
 #include "board_io.h"
 #include "clock_set.h"
 #include "config.h"
+#include "energy.h"
 #include "faults.h"
 #include "secrets.h"
 #include "settings.h"
@@ -41,6 +42,7 @@ constexpr char kMenuPage[] = R"HTML(<!doctype html><html><head><meta charset='ut
 <button type='button' class='btn bn' onclick='location.href="/main"'>Main</button>
 <button type='button' class='btn bn' onclick='location.href="/temp"'>Temperature</button>
 <button type='button' class='btn bn' onclick='location.href="/clock"'>Clock</button>
+<button type='button' class='btn bn' onclick='location.href="/energy"'>Energy</button>
 <button type='button' class='btn bn' onclick='location.href="/system"'>System</button>
 <button type='button' class='btn bg' onclick='location.href="/exit/confirm?reason=save&back=menu"'>Save &amp; Exit</button>
 <button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=cancel&back=menu"'>Cancel &amp; Exit</button>
@@ -393,6 +395,57 @@ bool buildFactoryHtml(const settings::Values& current, const char* colour, const
   return n >= 0 && static_cast<size_t>(n) < sizeof(g_factoryHtml);
 }
 
+// Energy page template (design 11.6). %s fields: header colour, title, notice (raw HTML, may be
+// empty), table rows, buttons or form (raw HTML).
+constexpr char kEnergyTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Energy</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'>%s<table>%s</table>%s</div></div></body></html>)HTML";
+
+char g_energyRows[768];
+char g_energyHtml[sizeof(kEnergyTemplate) + 1024];
+
+const char* energyPeriodLabel(const String& key) {
+  if (key == "today") return "Today";
+  if (key == "yesterday") return "Yesterday";
+  if (key == "continuous") return "Continuous";
+  return nullptr;
+}
+
+// Energy rows: actual, no-control and the saving for each period, each with its own reset.
+bool buildEnergyRows(const energy::State& e, char* out, size_t cap) {
+  struct Row {
+    const char* name;
+    const char* key;
+    const energy::Period* period;
+  };
+  const Row rows[] = {
+      {"Today", "today", &e.today},
+      {"Yesterday", "yesterday", &e.yesterday},
+      {"Continuous", "continuous", &e.continuous},
+  };
+  Json j{out, cap};
+  j.add("<tr><td><b>Period</b></td><td><b>Actual</b></td><td><b>No control</b></td>"
+        "<td><b>Saved</b></td><td></td></tr>");
+  for (const Row& r : rows) {
+    char actual[16];
+    char noControl[16];
+    char saved[16];
+    if (energy::formatEnergy(r.period->actualWh, actual, sizeof actual) == 0 ||
+        energy::formatEnergy(r.period->noControlWh, noControl, sizeof noControl) == 0 ||
+        energy::formatEnergy(r.period->noControlWh - r.period->actualWh, saved, sizeof saved) == 0) {
+      return false;
+    }
+    j.add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><button type='button' class='btn bk' "
+          "style='margin:0;padding:6px' onclick='location.href=\"/energy/confirm?p=%s\"'>Reset</button></td></tr>",
+          r.name, actual, noControl, saved, r.key);
+  }
+  return j.ok;
+}
+
+bool fillEnergyPage(const char* colour, const char* title, const char* notice, const char* rows,
+                    const char* body) {
+  const int n = snprintf(g_energyHtml, sizeof(g_energyHtml), kEnergyTemplate, colour, title, notice, rows, body);
+  return n >= 0 && static_cast<size_t>(n) < sizeof(g_energyHtml);
+}
+
 }  // namespace
 
 Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValueStore& store,
@@ -457,6 +510,18 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   server_.on("/factory/reset", HTTP_POST, [this] {
     onRequest();
     if (requireLoginApi()) factoryReset();
+  });
+  server_.on("/energy", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) energyPage();
+  });
+  server_.on("/energy/confirm", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) energyConfirmPage();
+  });
+  server_.on("/energy/reset", HTTP_POST, [this] {
+    onRequest();
+    if (requireLoginApi()) energyReset();
   });
   // Polls do not count as activity, so an idle open page still times out (design 11.4).
   server_.on("/status", HTTP_GET, [this] {
@@ -820,6 +885,71 @@ void Portal::factoryReset() {
   }
   Serial.println("Web factory reset done. Rebooting.");
   rebootDevice();
+}
+
+// Energy page (design 11.6). A notice explains why the totals are paused, if they are.
+void Portal::energyPage() {
+  const char* notice = "";
+  if (!live_.clockValid) {
+    notice = "<div class='msg'>Clock not set. Totals paused.</div>";
+  } else if (!live_.voltsValid || !live_.ampsValid) {
+    notice = "<div class='msg'>12 V or current reading not valid. Totals paused.</div>";
+  }
+  const char* buttons =
+      "<button type='button' class='btn bn' onclick='location.href=\"/menu\"'>Menu</button>"
+      "<button type='button' class='btn bk' onclick='location.href=\"/exit/confirm?reason=exit&back=main\"'>Exit</button>";
+  if (!buildEnergyRows(live_.energyTotals, g_energyRows, sizeof(g_energyRows)) ||
+      !fillEnergyPage("#1fa3ec", "Energy", notice, g_energyRows, buttons)) {
+    sendText(500, "energy page buffer too small");
+    return;
+  }
+  sendPage(g_energyHtml);
+}
+
+// Typed RESET confirmation for one period, the same pattern as factory reset (design 11.2).
+void Portal::energyConfirmPage() {
+  const String key = server_.arg("p");
+  const char* label = energyPeriodLabel(key);
+  if (label == nullptr) {
+    redirect("/energy");
+    return;
+  }
+  const char* notice = server_.arg("bad") == "1" ? "<div class='msg'>Not reset: type RESET exactly.</div>" : "";
+  char body[640];
+  snprintf(body, sizeof body,
+           "<p>Type RESET to clear the actual and no-control totals for %s. The other periods are not changed.</p>"
+           "<form method='POST' action='/energy/reset' style='margin:0'>"
+           "<input type='hidden' name='p' value='%s'>"
+           "<input name='confirm' autocomplete='off' placeholder='Type RESET'>"
+           "<button type='submit' class='btn br'>Reset %s</button></form>"
+           "<button type='button' class='btn bk' onclick='location.href=\"/energy\"'>Back</button>",
+           label, key.c_str(), label);
+  if (!fillEnergyPage("#b00020", "Confirm energy reset", notice, "", body)) {
+    sendText(500, "energy page buffer too small");
+    return;
+  }
+  sendPage(g_energyHtml);
+}
+
+// The reset is applied in RAM and marked writeNow, so the 1 s energy task saves it to NVS at once.
+void Portal::energyReset() {
+  const String key = server_.arg("p");
+  if (energyPeriodLabel(key) == nullptr) {
+    redirect("/energy");
+    return;
+  }
+  if (server_.arg("confirm") != "RESET") {
+    redirect(("/energy/confirm?p=" + key + "&bad=1").c_str());
+    return;
+  }
+  if (key == "today") {
+    energy::resetToday(live_.energyTotals);
+  } else if (key == "yesterday") {
+    energy::resetYesterday(live_.energyTotals);
+  } else {
+    energy::resetContinuous(live_.energyTotals);
+  }
+  redirect("/energy");
 }
 
 // reason sets the title, text and button. back is the page the Back button returns to.

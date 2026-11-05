@@ -46,6 +46,9 @@ class Portal {
   void factoryPage();
   void factoryConfirmPage();
   void factoryReset();
+  void energyPage();
+  void energyConfirmPage();
+  void energyReset();
   void exitPortal();
   void exitConfirm();
   bool applyExitChoice(const String& reason);
