@@ -48,6 +48,10 @@ constexpr float kVoltsValidMin = 6.0f;            // inclusive
 constexpr float kVoltsValidMax = 16.0f;           // inclusive
 constexpr float kCurrentValidMaxA = 5.0f;         // inclusive, both signs (D-45, D-47)
 constexpr int kClockMinYear = 2024;
+
+// ---- Energy (design section 10, Phase 3) ------------------------------------
+constexpr float kEnergyNominalOnW = 45.6f;        // 3.8 A x 12 V, used until the first ON sample (A30)
+constexpr uint32_t kEnergyFlushS = 600;           // NVS flush interval, 10 min (Q5, A18)
 constexpr int kClockMaxYear = 2099;
 
 // ---- Control (design section 4) ---------------------------------------------
