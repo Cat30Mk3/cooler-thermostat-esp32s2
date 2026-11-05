@@ -225,6 +225,9 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | N3-05 | Theoretical energy (A19): cooler ON 25% of the time at 48 W | theoretical = mean ON power × elapsed time, from the same samples. |
 | N3-06 | Flush every 10 min | an NVS write per 10 min, never on the 1 s path. |
 | N3-07 | Power cut between flushes | totals restored to the last flush value. Loss ≤ 10 min of energy. |
+| N3-08 | Theoretical energy before the first ON sample (A30) | Uses the nominal 45.6 W constant until the first measured ON sample, then switches to the measured mean. Never 0 Wh while the cooler is off. |
+| N3-09 | Reset written at once (risk 26, proposed) | A reset writes to NVS immediately, not on the 10 min flush. A simulated restart after the reset keeps it cleared. |
+| N3-10 | Clock invalid (A29) | Integration pauses while the clock is invalid and resumes when it is valid. No time is added during the pause. |
 
 ### 3.2 Bench tests
 

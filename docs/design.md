@@ -410,11 +410,14 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 ## 10. Energy (Phase 3)
 
-- Actual energy: accumulate `P × dt` each second in Wh, in pure `Energy` code.
-- Days: today and yesterday are local calendar days, using the time zone setting.
-- Theoretical no-control energy: **(proposed, pending Q6)** the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power.
+- Measured source: the total 12 V project feed (ACS712), including fan and electronics (A28).
+- Actual energy: accumulate `P × dt` once per second, using the latest 250 ms averaged ADC readings, in Wh, in pure `Energy` code (A32).
+- Days: today and yesterday are local calendar days, using the time zone setting. While the clock is not valid, totals pause and the UI shows a warning (A29).
+- Theoretical no-control energy: the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power (A19, Q6). Until the first measured ON sample, a nominal 45.6 W (3.8 A × 12 V, config constant) is used (A30, approved by user).
+- Display: tabular, with Wh below 1 kWh and kWh at 1 kWh and above (A31). Layout pending a draft (see section 11.2 style).
+- Concept origin: the Today / Yesterday / Continuous meters follow the Tasmota energy meters. The theoretical no-control energy is the user's own concept, with no external reference.
 - Resets: today, yesterday, continuous. Each with confirmation. A reset clears both the actual and the theoretical totals for that period (requirements section 14).
-- Persistence: with the 10-minute flush (decided, Q5).
+- Persistence: with the 10-minute flush (decided, Q5, A18). A power cut loses at most 10 minutes (N3-07).
 
 ---
 
@@ -500,7 +503,28 @@ Future enhancement (not scheduled, user request 2026-11-02): add a button to the
 
 ---
 
-## 12. Open questions for approval
+### 11.6 Energy page (Phase 3, approved by user)
+
+Tabular, like the other pages. Rows are the three totals, the columns are actual, no-control and the difference. Units follow A31 (Wh below 1 kWh, kWh at 1 kWh and above). Each row has its own reset button, which opens a confirm page (the same pattern as factory reset, 11.2). Menu and Exit buttons as on the other pages.
+
+```
+Energy                                              [Menu]   [Exit]
+
+ Clock warning: "Clock not set. Totals paused."   (only when invalid)
+
+ Period       Actual     No control    Saved    Reset
+ ----------   --------   ----------    -----    -----------
+ Today        1.23 kWh   2.10 kWh      0.87 kWh [Reset today]
+ Yesterday    0.95 kWh   1.80 kWh      0.85 kWh [Reset yesterday]
+ Continuous   18.4 kWh   31.2 kWh      12.8 kWh [Reset continuous]
+```
+
+- Actual: the measured total from the 12 V feed (A28).
+- No control: the theoretical total (A19, A30).
+- Saved: no control minus actual. The label is a proposal; the user may prefer "Difference".
+- Reset confirm page: names the period, states that the actual and no-control totals for that period are cleared and cannot be undone, then Yes and No.
+
+
 
 Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
 
@@ -572,7 +596,9 @@ Sources: ESP32-S2 Series Datasheet v1.9 (Espressif) and IRLZ44N HEXFET datasheet
 | 22 | Clock set from the web (Stage 2) | Open (design) | A bad date (before 2024, or unparsed) makes the DS3231 time invalid (5, clock fault alarm). Setting the clock backwards can give repeated timestamps in the log. | Reject years before 2024 and after 2099, and any unparsed string, as Apply rejects bad settings. Log a clock-set event with the old and new time. Accept a backwards change only with the log note. |
 | 23 | Factory reset from the web (Stage 2) | Open (design) | The reset clears the hard limits, the LVC values, the offset and the time zone. A reset while the cooler runs leaves the cooler under the default limits (1 °C and 6 °C). Accidental reset. Partial NVS write on power loss. | Two-page confirm plus typed `RESET` (Q9, approved). The reset is one NVS write (8.3). Values are validated on load, and a bad value falls back to its default with a boot warning (6.2). Power loss during the write leaves the old or the new values, never a mix of invalid ones. |
 | 24 | Unapplied edits lost on power cycle (Stage 2) | Accepted (design) | Apply changes only the running controller (11.4). A power cut before Save & Exit loses the edits, and the stored values come back. | None. This is intended: the user sees "applied, use Save & Exit to keep them". |
-
+| 25 | Clock invalid during energy integration (Phase 3) | Decided (A29) | With no valid clock there is no local day, so totals cannot be assigned to today or yesterday. | Totals pause while the clock is invalid, and the Energy page shows a warning. Native test N3-02 covers the pause. |
+| 26 | Energy lost between flushes (Phase 3) | Accepted (Q5, A18) | RAM totals are lost on power cut, up to 10 min of energy. A reset that is not written at once could come back after a power cut. | Flush every 10 min, never on the 1 s path (N3-06). Proposed: write a reset to NVS at once, so it cannot be undone by a power cut. Native test N3-07. |
+| 27 | Theoretical energy before the first ON sample (Phase 3) | Approved (A30) | With no measured ON power yet, the no-control value would be 0 Wh. | Nominal 45.6 W config constant until the first measured ON sample (N3-08). |
 **Open for you:** item 9 (third ACS712 point, 1–2 A 12 V bulb, you are sourcing it). Item 7 needs the boot-log check (PSRAM mode). Battery margin (item 10) uses the assumption 12.6 V at 100% state of charge (A27); confirm with the first on-boat log. Stage 2 risks 17–24 (section 15) are tested in B2-15 to B2-20 of the test plan.
 
 ---
