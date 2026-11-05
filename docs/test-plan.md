@@ -219,8 +219,8 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | ID | Test | Pass criterion |
 |---|---|---|
 | N3-01 | Integration: 12 V × 4 A for 3600 one-second steps | 48 Wh ±0.001 Wh. |
-| N3-02 | Day boundary at local midnight (tzIndex Eastern and one other zone) | totals move to "yesterday" at 00:00:00 local. |
-| N3-03 | DST change day (23 h and 25 h days) | "today" follows the local calendar day length. |
+| N3-02 | Day boundary at local midnight, from the DS3231 date (D-92) | totals move to "yesterday" at 00:00:00 local. |
+| N3-03 | Manual clock change across DST (D-92) | a move back clears yesterday; a move forward by one day rolls today into yesterday. The DS3231 does not change for DST by itself. |
 | N3-04 | Reset today, reset yesterday, reset continuous | each clears its actual and theoretical totals only. |
 | N3-05 | Theoretical energy (A19): cooler ON 25% of the time at 48 W | theoretical = mean ON power × elapsed time, from the same samples. |
 | N3-06 | Flush every 10 min | an NVS write per 10 min, never on the 1 s path. |

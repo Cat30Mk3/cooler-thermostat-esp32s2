@@ -273,7 +273,7 @@ Ten items. All are stored in NVS from Phase 1 (review point 6). Settings must su
 
 Validation runs on load and on every save. Any violation is rejected on save, and on load the item falls back to its default with a boot warning.
 
-Energy totals are stored separately in NVS with the 10-minute flush (Phase 3, decided Q5). Up to 10 minutes of energy can be lost on power loss.
+Energy totals are stored separately in NVS with the 10-minute flush (Phase 3, decided Q5), under key `energy` as one text record. A reset is saved at once. Up to 10 minutes of energy can be lost on power loss.
 
 ### 8.2 Temperature offset (new, from requirements section 11)
 
@@ -412,7 +412,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 - Measured source: the total 12 V project feed (ACS712), including fan and electronics (A28).
 - Actual energy: accumulate `P × dt` once per second, using the latest 250 ms averaged ADC readings, in Wh, in pure `Energy` code (A32).
-- Days: today and yesterday are local calendar days, using the time zone setting. While the clock is not valid, totals pause and the UI shows a warning (A29).
+- Days: today and yesterday are local calendar days, taken from the DS3231 date (D-92), so the time zone setting is not used. While the clock, the 12 V reading or the current reading is not valid, totals pause and the UI shows a warning (A29, D-92).
 - Theoretical no-control energy: the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power (A19, Q6). Until the first measured ON sample, a nominal 45.6 W (3.8 A × 12 V, config constant) is used (A30, approved by user).
 - Display: tabular, with Wh below 1 kWh and kWh at 1 kWh and above (A31). Layout pending a draft (see section 11.2 style).
 - Concept origin: the Today / Yesterday / Continuous meters follow the Tasmota energy meters. The theoretical no-control energy is the user's own concept, with no external reference.
