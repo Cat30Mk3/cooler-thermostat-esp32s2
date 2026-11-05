@@ -31,7 +31,7 @@ TempSensor g_sensor;
 control::Controller g_controller;
 serial_cli::Console g_console(g_live, g_store, g_clock);
 ap_session::Session g_apSession;
-web_portal::Portal g_portal(g_live, g_apSession);
+web_portal::Portal g_portal(g_live, g_apSession, g_store, g_clock);
 
 scheduler::PeriodicTask g_adcTask(cfg::kAdcPeriodMs, 0);
 scheduler::PeriodicTask g_clockTask(cfg::kClockPeriodMs, 0);
@@ -143,6 +143,8 @@ void setup() {
   if (g_live.bootWarning) {
     Serial.println("WARNING: a stored setting was invalid; defaults in use (see get)");
   }
+  // Baseline for the web Save/Cancel logic and the pending-change count.
+  g_live.savedSettings = g_live.settings;
   loadCalibration(g_store, g_live.voltCal, g_live.ampCal);
 
   // Watchdog latch (D-75). Read before any I2C use, so a DS3231 or bus fault cannot hide it.
@@ -191,6 +193,11 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
+
+  // Web Apply staged new settings during the last portal pass. Taking them here, before the
+  // control pass, keeps every control pass on one consistent snapshot.
+  settings::Values staged;
+  if (g_live.stagedSettings.takeStaged(staged)) g_live.settings = staged;
 
   if (!g_live.wdtHang) {
     board_io::feedWatchdog();

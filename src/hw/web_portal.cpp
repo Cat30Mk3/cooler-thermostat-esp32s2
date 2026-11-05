@@ -4,11 +4,14 @@
 #include <WiFi.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "board_io.h"
+#include "clock_set.h"
 #include "config.h"
 #include "faults.h"
 #include "secrets.h"
+#include "settings.h"
 
 namespace web_portal {
 
@@ -36,6 +39,8 @@ constexpr char kLoginPage[] = R"HTML(<!doctype html><html><head><meta charset='u
 
 constexpr char kMenuPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Menu</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.bg{background:#2e7d32;}</style></head><body><div class='c'><h1>Cooler Menu</h1><div class='bdy'>
 <button type='button' class='btn bn' onclick='location.href="/main"'>Main</button>
+<button type='button' class='btn bn' onclick='location.href="/temp"'>Temperature</button>
+<button type='button' class='btn bn' onclick='location.href="/clock"'>Clock</button>
 <button type='button' class='btn bn' onclick='location.href="/system"'>System</button>
 <button type='button' class='btn bg' onclick='location.href="/exit/confirm?reason=save&back=menu"'>Save &amp; Exit</button>
 <button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=cancel&back=menu"'>Cancel &amp; Exit</button>
@@ -82,15 +87,38 @@ poll();setInterval(poll,2000);
 </script>
 </body></html>)HTML";
 
-constexpr char kSystemPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler System</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}</style></head><body><div class='c'><h1>Cooler System</h1><div class='bdy'>
+constexpr char kSystemPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler System</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}input{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Cooler System</h1><div class='bdy'>
 <table>
 <tr><td>Health</td><td id="g">--</td></tr>
 </table>
-<button type='button' class='btn bn' onclick='location.href="/menu"'>Menu</button>
+<table>
+<tr><td>lvcCut (V)</td><td><input id="lvcCut" inputmode="decimal" style='width:7em;' onchange="fix1(this)"></td></tr>
+<tr><td>lvcRestore (V)</td><td><input id="lvcRestore" inputmode="decimal" style='width:7em;' onchange="fix1(this)"></td></tr>
+</table>
+<div class='msg' id='m' style='display:none;'></div>
+<button type='button' class='btn bn' onclick='apply()'>Apply</button><button type='button' class='btn bn' onclick='location.href="/menu"'>Menu</button>
 <button type='button' class='btn br' onclick='location.href="/reboot/confirm"'>Reboot</button>
+<button type='button' class='btn br' onclick='location.href="/factory"'>Factory reset</button>
 <button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=exit&back=system"'>Exit</button>
 </div></div>
 <script>
+const K=['lvcCut','lvcRestore'];
+function show(t,ok){const m=document.getElementById('m');m.textContent=t;m.className='msg'+(ok?' ok':'');m.style.display='block';}
+// Rounds a typed battery voltage to 1 decimal. Text that is not a plain number is left for the server to reject.
+function fix1(e){const t=e.value.trim();if(t==='')return;const x=Number(t);if(isFinite(x))e.value=(Math.round(x*10)/10).toFixed(1);}
+async function load(){
+  try{const r=await fetch('/settings',{cache:'no-store'});
+    if(!r.ok){show('Session ended. Reconnect to the AP.',false);return;}
+    const s=await r.json();
+    for(const k of K){const v=s[k];document.getElementById(k).value=(typeof v==='number')?v.toFixed(1):v;}
+  }catch(e){show('Cannot reach the controller.',false);}
+}
+async function apply(){
+  const b=new URLSearchParams();
+  for(const k of K){fix1(document.getElementById(k));b.append(k,document.getElementById(k).value);}
+  try{const r=await fetch('/system/apply',{method:'POST',body:b});show(await r.text(),r.ok);
+  }catch(e){show('Cannot reach the controller.',false);}
+}
 async function poll(){
   try{
     const r=await fetch('/status',{cache:'no-store'});
@@ -99,7 +127,7 @@ async function poll(){
     document.getElementById('g').textContent='GAP='+s.gapMs+' ms (worst gap between watchdog feeds since boot)';
   }catch(e){}
 }
-    poll();setInterval(poll,2000);
+    load();poll();setInterval(poll,2000);
 </script>
 </body></html>)HTML";
 
@@ -120,11 +148,130 @@ constexpr char kRebootConfirmPage[] = R"HTML(<!doctype html><html><head><meta ch
 constexpr char kRebootPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Reboot</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;}</style></head><body><div class='c'><h1>Rebooting</h1><div class='bdy'><p>The controller is restarting. Wait about 15 seconds, then press the AP button to log in again.</p></div></div></body></html>)HTML";
 
 
-// Status reply is built into this fixed buffer. Nothing on the heap.
-char g_statusJson[cfg::kStatusJsonBytes];
+constexpr char kTempPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Temperature</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Temperature</h1><div class='bdy'>
+<table>
+<tr><td>Raw sensor</td><td id="raw">--</td></tr>
+<tr><td>Corrected</td><td id="tc">--</td></tr>
+</table>
+<table>
+<tr><td>minSet (C)</td><td><input id="minSet" inputmode="decimal" onchange="fix(this)"></td></tr>
+<tr><td>maxSet (C)</td><td><input id="maxSet" inputmode="decimal" onchange="fix(this)"></td></tr>
+<tr><td>lowHard (C)</td><td><input id="lowHard" inputmode="decimal" onchange="fix(this)"></td></tr>
+<tr><td>highHard (C)</td><td><input id="highHard" inputmode="decimal" onchange="fix(this)"></td></tr>
+<tr><td>mode</td><td><select id="mode"><option>AUTO</option><option>MANUAL</option></select></td></tr>
+<tr><td>manualOn</td><td><select id="manualOn"><option>OFF</option><option>ON</option></select></td></tr>
+<tr><td>tempOffset (C)</td><td><input id="tempOffset" inputmode="decimal" style='width:7em;' onchange="fix(this)"></td></tr>
+</table>
+<div class='msg' id='m' style='display:none;'></div>
+<button type='button' class='btn bn' onclick='apply()'>Apply</button>
+<button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
+</div></div>
+<script>
+const K=['minSet','maxSet','lowHard','highHard','mode','manualOn','tempOffset'];
+const T=['minSet','maxSet','lowHard','highHard','tempOffset'];
+function show(t,ok){const m=document.getElementById('m');m.textContent=t;m.className='msg'+(ok?' ok':'');m.style.display='block';}
+// Rounds a typed temperature to 2 decimals. Text that is not a plain number is left for the server to reject.
+function fix(e){const t=e.value.trim();if(t==='')return;const x=Number(t);if(isFinite(x))e.value=(Math.round(x*100)/100).toFixed(2);}
+async function load(){
+  try{const r=await fetch('/settings',{cache:'no-store'});
+    if(!r.ok){show('Session ended. Reconnect to the AP.',false);return;}
+    const s=await r.json();
+    for(const k of K){const v=s[k];document.getElementById(k).value=(T.includes(k)&&typeof v==='number')?v.toFixed(2):v;}
+  }catch(e){show('Cannot reach the controller.',false);}
+}
+async function apply(){
+  const b=new URLSearchParams();
+  for(const k of T)fix(document.getElementById(k));
+  for(const k of K)b.append(k,document.getElementById(k).value);
+  try{const r=await fetch('/temp/apply',{method:'POST',body:b});show(await r.text(),r.ok);
+  }catch(e){show('Cannot reach the controller.',false);}
+}
+async function poll(){
+  try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)return;const s=await r.json();
+    document.getElementById('raw').textContent=s.raw===null?'--':s.raw.toFixed(2)+' C';
+    document.getElementById('tc').textContent=s.temp===null?'--':s.temp.toFixed(2)+' C';
+  }catch(e){}
+}
+load();poll();setInterval(poll,2000);
+</script>
+</body></html>)HTML";
 
-// Stage 1 has no user settings, so no changes can be pending. Stage 2 supplies the real count.
-constexpr unsigned kPendingChanges = 0;
+constexpr char kClockPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Clock</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Clock</h1><div class='bdy'>
+<table>
+<tr><td>Controller time</td><td id="now">--</td></tr>
+</table>
+<table>
+<tr><td>Time zone</td><td><select id="tzIndex"></select></td></tr>
+<tr><td>Date/time (local)</td><td><input type="datetime-local" id="dt"></td></tr>
+</table>
+<div class='msg' id='nc' style='display:none;'>DS3231 not found. The date and time cannot be set.</div>
+<div class='msg' id='m' style='display:none;'></div>
+<div class='msg'>Set clock now writes the DS3231 at once. Apply TZ stages the time zone only; Save &amp; Exit keeps it.</div>
+<button type='button' class='btn bn' onclick='setClockNow()'>Set clock now</button>
+<button type='button' class='btn bn' onclick='apply()'>Apply TZ</button>
+<button type='button' class='btn bk' onclick='reloadFields()'>Reset to controller time</button>
+<button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
+</div></div>
+<script>
+const TZ=['AST/ADT','EST/EDT','CST/CDT','MST/MDT','PST/PDT','UTC'];
+const sel=document.getElementById('tzIndex');
+const dt=document.getElementById('dt');
+TZ.forEach(function(n,i){const o=document.createElement('option');o.value=i;o.textContent=n;sel.appendChild(o);});
+dt.addEventListener('input',function(){dt.dataset.changed='1';});
+dt.addEventListener('change',function(){dt.dataset.changed='1';});
+function show(t,ok){const m=document.getElementById('m');m.textContent=t;m.className='msg'+(ok?' ok':'');m.style.display='block';}
+async function reloadFields(){
+  try{const r=await fetch('/settings',{cache:'no-store'});
+    if(!r.ok){show('Session ended. Reconnect to the AP.',false);return;}
+    const s=await r.json();
+    sel.value=s.tzIndex;
+    dt.value=s.clock?s.clock.replace(' ','T').slice(0,16):'';
+    dt.dataset.changed='';
+    dt.disabled=!s.clockPresent;
+    document.getElementById('nc').style.display=s.clockPresent?'none':'block';
+  }catch(e){show('Cannot reach the controller.',false);}
+}
+async function apply(){
+  const b=new URLSearchParams();
+  b.append('tzIndex',sel.value);
+  try{const r=await fetch('/clock/apply',{method:'POST',body:b});
+    const t=await r.text();show(t,r.ok);
+  }catch(e){show('Cannot reach the controller.',false);}
+}
+async function setClockNow(){
+  if(dt.disabled){show('DS3231 not found. The date and time cannot be set.',false);return;}
+  if(dt.dataset.changed!=='1'){show('Change the date and time first.',false);return;}
+  const b=new URLSearchParams();
+  b.append('dt',dt.value);
+  try{const r=await fetch('/clock/set',{method:'POST',body:b});
+    const t=await r.text();show(t,r.ok);
+    if(r.ok)dt.dataset.changed='';
+  }catch(e){show('Cannot reach the controller.',false);}
+}
+async function poll(){
+  try{const r=await fetch('/status',{cache:'no-store'});if(!r.ok)return;const s=await r.json();
+    document.getElementById('now').textContent=s.clock?s.clock:'not available';
+  }catch(e){}
+}
+reloadFields();poll();setInterval(poll,2000);
+</script>
+</body></html>)HTML";
+
+// Factory reset page. %s fields: header colour, title, lead text, list rows, action buttons.
+constexpr char kFactoryTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Factory reset</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}h2{color:#333;margin:12px 0 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bk{background:#888;}.br{background:#b00020;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'>
+<p>%s</p>
+<h2>Settings (current to default)</h2>
+<table>%s</table>
+<h2>Kept</h2>
+<p>Energy totals, the 48 h log, the DS3231 time, the calibration and the watchdog latch are not reset.</p>
+%s
+</div></div></body></html>)HTML";
+
+// Status and settings replies are built into fixed buffers. Nothing on the heap.
+char g_statusJson[cfg::kStatusJsonBytes];
+char g_settingsJson[cfg::kSettingsJsonBytes];
+char g_factoryRows[1280];
+char g_factoryHtml[sizeof(kFactoryTemplate) + 1536];
 
 // Exit confirm page is filled from kExitConfirmPage into this fixed buffer.
 char g_exitConfirmHtml[sizeof(kExitConfirmPage) + 256];
@@ -163,11 +310,35 @@ void addReading(Json& j, const char* key, bool valid, float value) {
   }
 }
 
+// Settings in the order the Temperature and Clock pages and the settings reply use.
+constexpr const char* kSettingKeys[] = {"minSet",     "maxSet", "lowHard", "highHard", "lvcCut",
+                                        "lvcRestore", "mode",   "manualOn", "tzIndex", "tempOffset"};
+
+// Fields each form sends. The Temperature page and the System page are staged by their own apply.
+constexpr const char* kTempKeys[] = {"minSet", "maxSet", "lowHard", "highHard", "mode", "manualOn", "tempOffset"};
+constexpr const char* kSystemKeys[] = {"lvcCut", "lvcRestore"};
+
+// mode and manualOn are sent as text. The other settings are numbers.
+bool isTextKey(const char* key) { return strcmp(key, "mode") == 0 || strcmp(key, "manualOn") == 0; }
+
+// Writes null when the clock is not valid, so the page shows "not available".
+void addClock(Json& j, const app::Live& live) {
+  if (!live.clockValid) {
+    j.add("\"clock\":null,");
+    return;
+  }
+  const DateTime& t = live.clockNow;
+  j.add("\"clock\":\"%04d-%02d-%02d %02d:%02d:%02d\",", static_cast<int>(t.year()),
+        static_cast<int>(t.month()), static_cast<int>(t.day()), static_cast<int>(t.hour()),
+        static_cast<int>(t.minute()), static_cast<int>(t.second()));
+}
+
 bool buildStatusJson(const app::Live& live, char* out, size_t cap) {
   Json j{out, cap};
   const bool powerValid = live.voltsValid && live.ampsValid;
   j.add("{");
   addReading(j, "temp", live.haveGoodTemp && !live.sensorFault, live.tempC);
+  addReading(j, "raw", live.rawValid, live.rawTempC);
   addReading(j, "volts", live.voltsValid, live.volts);
   addReading(j, "amps", live.ampsValid, live.amps);
   addReading(j, "power", powerValid, live.volts * live.amps);
@@ -176,14 +347,7 @@ bool buildStatusJson(const app::Live& live, char* out, size_t cap) {
   j.add("\"manualOn\":%s,", boolText(live.settings.manualOn));
   j.add("\"sensorFault\":%s,", boolText(live.sensorFault));
   j.add("\"gapMs\":%lu,", static_cast<unsigned long>(live.worstFeedGapMs));
-  if (live.clockValid) {
-    const DateTime& t = live.clockNow;
-    j.add("\"clock\":\"%04d-%02d-%02d %02d:%02d:%02d\",", static_cast<int>(t.year()),
-          static_cast<int>(t.month()), static_cast<int>(t.day()), static_cast<int>(t.hour()),
-          static_cast<int>(t.minute()), static_cast<int>(t.second()));
-  } else {
-    j.add("\"clock\":null,");
-  }
+  addClock(j, live);
   // Live alarms in LED priority order, then the boot warning (design 11.3). The boot warning
   // is web-only: it has no LED code (D-59).
   j.add("\"alarms\":[");
@@ -202,10 +366,38 @@ bool buildStatusJson(const app::Live& live, char* out, size_t cap) {
   return j.ok;
 }
 
+// Factory reset rows: each setting's current value against its default. Unchanged rows are marked.
+bool buildFactoryRows(const settings::Values& current, char* out, size_t cap) {
+  const settings::Values d = settings::defaults();
+  Json j{out, cap};
+  j.add("<tr><td><b>Setting</b></td><td><b>Now</b></td><td><b>Default</b></td></tr>");
+  for (const char* key : kSettingKeys) {
+    char now[24];
+    char def[24];
+    if (!settings::formatField(current, key, now, sizeof now) ||
+        !settings::formatField(d, key, def, sizeof def)) {
+      return false;
+    }
+    j.add("<tr><td>%s%s</td><td>%s</td><td>%s</td></tr>", key,
+          strcmp(now, def) == 0 ? " (unchanged)" : "", now, def);
+  }
+  return j.ok;
+}
+
+// Fills the factory template. colour is the header background, buttons is raw HTML.
+bool buildFactoryHtml(const settings::Values& current, const char* colour, const char* title,
+                      const char* lead, const char* buttons) {
+  if (!buildFactoryRows(current, g_factoryRows, sizeof(g_factoryRows))) return false;
+  const int n = snprintf(g_factoryHtml, sizeof(g_factoryHtml), kFactoryTemplate, colour, title, lead,
+                         g_factoryRows, buttons);
+  return n >= 0 && static_cast<size_t>(n) < sizeof(g_factoryHtml);
+}
+
 }  // namespace
 
-Portal::Portal(app::Live& live, ap_session::Session& session)
-    : live_(live), session_(session), server_(cfg::kWebPort) {
+Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValueStore& store,
+               ClockRtc& clock)
+    : live_(live), session_(session), store_(store), clock_(clock), server_(cfg::kWebPort) {
   server_.on("/", HTTP_GET, [this] {
     onRequest();
     pageRoot();
@@ -226,15 +418,59 @@ Portal::Portal(app::Live& live, ap_session::Session& session)
     onRequest();
     if (requireLogin()) sendPage(kSystemPage);
   });
-  server_.on("/status", HTTP_GET, [this] {
+  server_.on("/temp", HTTP_GET, [this] {
     onRequest();
+    if (requireLogin()) tempPage();
+  });
+  server_.on("/settings", HTTP_GET, [this] {
+    onRequest();
+    if (requireLoginApi()) settingsJson();
+  });
+  server_.on("/temp/apply", HTTP_POST, [this] {
+    onRequest();
+    if (requireLoginApi()) tempApply();
+  });
+  server_.on("/system/apply", HTTP_POST, [this] {
+    onRequest();
+    if (requireLoginApi()) systemApply();
+  });
+  server_.on("/clock", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) clockPage();
+  });
+  server_.on("/clock/apply", HTTP_POST, [this] {
+    onRequest();
+    if (requireLoginApi()) clockApply();
+  });
+  server_.on("/clock/set", HTTP_POST, [this] {
+    onRequest();
+    if (requireLoginApi()) clockSet();
+  });
+  server_.on("/factory", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) factoryPage();
+  });
+  server_.on("/factory/confirm", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) factoryConfirmPage();
+  });
+  server_.on("/factory/reset", HTTP_POST, [this] {
+    onRequest();
+    if (requireLoginApi()) factoryReset();
+  });
+  // Polls do not count as activity, so an idle open page still times out (design 11.4).
+  server_.on("/status", HTTP_GET, [this] {
     jsonStatus();
   });
   server_.on("/exit", HTTP_POST, [this] {
     onRequest();
-    if (requireLogin()) {
-      applyExitChoice(server_.arg("reason"));
+    if (!requireLogin()) return;
+    if (applyExitChoice(server_.arg("reason"))) {
       exitPortal();
+    } else {
+      // A failed save keeps the AP open so the user can see the error and retry.
+      server_.sendHeader("Connection", "close");
+      server_.send(500, "text/plain", "Save failed. Nothing was written. The web access point is still open.");
     }
   });
   // Cancel on the login page closes the AP before login, as on the matrix clock.
@@ -317,6 +553,8 @@ void Portal::stop() {
   WiFi.mode(WIFI_OFF);
   running_ = false;
   board_io::setApLed(false);
+  // Design 11.4: closing the AP, by Exit or by inactivity, drops anything not saved.
+  discardUnsaved();
   Serial.println("Web AP closed");
 }
 
@@ -330,6 +568,13 @@ bool Portal::requireLogin() {
   return false;
 }
 
+// For fetch() and form POSTs: a redirect would hand the page HTML where JSON or text is expected.
+bool Portal::requireLoginApi() {
+  if (session_.loggedIn()) return true;
+  sendText(403, "Session ended. Reconnect to the AP and log in again.");
+  return false;
+}
+
 void Portal::redirect(const char* location) {
   server_.sendHeader("Location", location);
   server_.sendHeader("Connection", "close");
@@ -338,7 +583,12 @@ void Portal::redirect(const char* location) {
 
 void Portal::sendPage(const char* html) {
   server_.sendHeader("Connection", "close");
-  server_.send(200, "text/html", html);
+  server_.send_P(200, "text/html", html);
+}
+
+void Portal::sendText(int code, const char* text) {
+  server_.sendHeader("Connection", "close");
+  server_.send(code, "text/plain", text);
 }
 
 void Portal::pageRoot() {
@@ -377,16 +627,202 @@ void Portal::exitPortal() {
   exitAtMs_ = nowMs_ + cfg::kApExitDelayMs;
 }
 
-// reason is save, cancel or exit. The Save & Exit and Cancel & Exit actions take effect here.
-void Portal::applyExitChoice(const String& reason) {
-  if (reason == "save") {
-    // Stage 2: write the changed settings to NVS here.
-  } else if (reason == "cancel") {
-    // Stage 2: reload the settings from NVS here, discarding the changes.
-  }
+// reason is save, cancel or exit. Save writes the settings; cancel and plain exit discard them.
+// Returns false if the save failed, in which case the AP must stay open.
+bool Portal::applyExitChoice(const String& reason) {
+  if (reason == "save") return saveSettings();
+  discardUnsaved();
+  return true;
 }
 
-// reason sets the title, text and button. back is the page the Cancel button returns to.
+// Takes any candidate still waiting for the control loop, then writes all settings to NVS.
+bool Portal::saveSettings() {
+  settings::Values staged;
+  if (live_.stagedSettings.takeStaged(staged)) live_.settings = staged;
+  const settings::Error e = settings::save(store_, live_.settings);
+  if (e != settings::Error::kNone) {
+    Serial.printf("save failed: %s\n", settings::errorText(e));
+    return false;
+  }
+  live_.savedSettings = live_.settings;
+  Serial.println("settings saved");
+  return true;
+}
+
+// Drops unsaved changes: any waiting candidate, and the active settings back to the saved ones.
+void Portal::discardUnsaved() {
+  settings::Values dropped;
+  live_.stagedSettings.takeStaged(dropped);
+  live_.settings = live_.savedSettings;
+}
+
+void Portal::settingsJson() {
+  Json j{g_settingsJson, sizeof(g_settingsJson)};
+  j.add("{");
+  for (const char* key : kSettingKeys) {
+    char text[24];
+    if (!settings::formatField(live_.settings, key, text, sizeof text)) {
+      sendText(500, "settings buffer error");
+      return;
+    }
+    if (isTextKey(key)) {
+      j.add("\"%s\":\"%s\",", key, text);
+    } else {
+      j.add("\"%s\":%s,", key, text);
+    }
+  }
+  addClock(j, live_);
+  j.add("\"clockPresent\":%s,", boolText(live_.clockPresent));
+  j.add("\"pending\":%u}",
+        static_cast<unsigned>(settings::countDifferences(live_.settings, live_.savedSettings)));
+  if (!j.ok) {
+    sendText(500, "settings buffer too small");
+    return;
+  }
+  server_.sendHeader("Connection", "close");
+  server_.send(200, "application/json", g_settingsJson);
+}
+
+void Portal::tempPage() { sendPage(kTempPage); }
+
+// Takes any candidate the control loop has not picked up yet, so this form starts from the latest
+// values. Then applies the listed fields to a copy, checks the whole candidate, and stages it.
+// Sends the error reply and returns false when any step fails. Nothing is written to NVS here.
+bool Portal::stageForm(const char* const* keys, size_t count, settings::Values& cand) {
+  settings::Values pending;
+  if (live_.stagedSettings.takeStaged(pending)) live_.settings = pending;
+  cand = live_.settings;
+  for (size_t i = 0; i < count; ++i) {
+    const char* key = keys[i];
+    if (!server_.hasArg(key)) {
+      sendText(400, "Not applied: a field is missing from the form.");
+      return false;
+    }
+    const settings::Error e = settings::setField(cand, key, server_.arg(key).c_str());
+    if (e != settings::Error::kNone) {
+      char msg[160];
+      snprintf(msg, sizeof msg, "Not applied: %s", settings::errorText(e));
+      sendText(400, msg);
+      return false;
+    }
+  }
+  const settings::Error cross = settings::check(cand);
+  if (cross != settings::Error::kNone) {
+    char msg[160];
+    snprintf(msg, sizeof msg, "Not applied: %s", settings::errorText(cross));
+    sendText(400, msg);
+    return false;
+  }
+  live_.stagedSettings.stage(cand);
+  return true;
+}
+
+void Portal::tempApply() {
+  settings::Values cand;
+  if (!stageForm(kTempKeys, sizeof kTempKeys / sizeof kTempKeys[0], cand)) return;
+  sendText(200, "Applied. Use Save & Exit to keep them.");
+}
+
+void Portal::systemApply() {
+  settings::Values cand;
+  if (!stageForm(kSystemKeys, sizeof kSystemKeys / sizeof kSystemKeys[0], cand)) return;
+  if (settings::lvcCutWarning(cand.lvcCutV)) {
+    sendText(200, "Applied, with a warning: lvcCut is outside 11.0 to 12.0 V. Use Save & Exit to keep them.");
+    return;
+  }
+  sendText(200, "Applied. Use Save & Exit to keep them.");
+}
+
+void Portal::clockPage() { sendPage(kClockPage); }
+
+// The time zone is a setting, so it is staged like the others. The DS3231 time is a hardware write,
+// so it is not staged: clockSet writes it at once.
+void Portal::clockApply() {
+  settings::Values cand = live_.settings;
+  if (!server_.hasArg("tzIndex")) {
+    sendText(400, "Not applied: the time zone is missing from the form.");
+    return;
+  }
+  const settings::Error e = settings::setField(cand, "tzIndex", server_.arg("tzIndex").c_str());
+  if (e != settings::Error::kNone) {
+    char msg[160];
+    snprintf(msg, sizeof msg, "Not applied: %s", settings::errorText(e));
+    sendText(400, msg);
+    return;
+  }
+  live_.stagedSettings.stage(cand);
+  sendText(200, "Applied. Use Save & Exit to keep the time zone.");
+}
+
+void Portal::clockSet() {
+  clockset::LocalTime lt{};
+  if (!clockset::parseLocal(server_.arg("dt").c_str(), lt)) {
+    sendText(400, "Not set: the date or time is not valid (year 2024 to 2099).");
+    return;
+  }
+  if (!clock_.present()) {
+    sendText(400, "Not set: the DS3231 clock was not found.");
+    return;
+  }
+  clock_.set(DateTime(static_cast<uint16_t>(lt.year), static_cast<uint8_t>(lt.month),
+                      static_cast<uint8_t>(lt.day), static_cast<uint8_t>(lt.hour),
+                      static_cast<uint8_t>(lt.minute), static_cast<uint8_t>(lt.second)));
+  Serial.printf("clock set from web: %04d-%02d-%02d %02d:%02d:%02d\n", lt.year, lt.month, lt.day,
+                lt.hour, lt.minute, lt.second);
+  sendText(200, "Clock set now. The time zone is not changed.");
+}
+
+void Portal::factoryPage() {
+  const char* buttons =
+      "<button type='button' class='btn br' onclick='location.href=\"/factory/confirm\"'>Continue to reset</button>"
+      "<button type='button' class='btn bk' onclick='location.href=\"/system\"'>Back</button>";
+  if (!buildFactoryHtml(live_.settings, "#1fa3ec", "Factory reset",
+                        "The settings below go back to their defaults. The controller then reboots.",
+                        buttons)) {
+    sendText(500, "factory page buffer too small");
+    return;
+  }
+  sendPage(g_factoryHtml);
+}
+
+// Typed confirmation. The reset itself is a POST that checks the typed word again.
+void Portal::factoryConfirmPage() {
+  const bool bad = server_.arg("bad") == "1";
+  char buttons[640];
+  snprintf(buttons, sizeof buttons,
+           "%s<form method='POST' action='/factory/reset' style='margin:0'>"
+           "<input name='confirm' autocomplete='off' placeholder='Type RESET'>"
+           "<button type='submit' class='btn br'>Reset to defaults and reboot</button></form>"
+           "<button type='button' class='btn bk' onclick='location.href=\"/factory\"'>Back</button>",
+           bad ? "<p style='color:#b00020'>Not reset: type RESET exactly.</p>" : "");
+  if (!buildFactoryHtml(live_.settings, "#b00020", "Confirm factory reset",
+                        "Type RESET to confirm. The settings below go back to their defaults, then the "
+                        "controller reboots.",
+                        buttons)) {
+    sendText(500, "factory page buffer too small");
+    return;
+  }
+  sendPage(g_factoryHtml);
+}
+
+void Portal::factoryReset() {
+  if (server_.arg("confirm") != "RESET") {
+    redirect("/factory/confirm?bad=1");
+    return;
+  }
+  // One NVS write. If it fails nothing has changed, so the device keeps running with its settings.
+  const settings::Error e = settings::save(store_, settings::defaults());
+  if (e != settings::Error::kNone) {
+    char msg[160];
+    snprintf(msg, sizeof msg, "Factory reset failed: %s", settings::errorText(e));
+    sendText(500, msg);
+    return;
+  }
+  Serial.println("Web factory reset done. Rebooting.");
+  rebootDevice();
+}
+
+// reason sets the title, text and button. back is the page the Back button returns to.
 void Portal::exitConfirm() {
   const String reason = server_.arg("reason");
   const String back = server_.arg("back");
@@ -399,18 +835,20 @@ void Portal::exitConfirm() {
   const char* btnClass = "bn";
   const char* btnLabel = "Exit";
   char text[96];
+  const unsigned pending =
+      static_cast<unsigned>(settings::countDifferences(live_.settings, live_.savedSettings));
   if (reason == "save") {
     title = "Save &amp; Exit?";
     reasonId = "save";
     btnClass = "bg";
     btnLabel = "Save &amp; Exit";
-    snprintf(text, sizeof(text), "Save %u changes and close the web access point?", kPendingChanges);
+    snprintf(text, sizeof(text), "Save %u changes and close the web access point?", pending);
   } else if (reason == "cancel") {
     title = "Cancel &amp; Exit?";
     reasonId = "cancel";
     btnClass = "bk";
     btnLabel = "Cancel &amp; Exit";
-    snprintf(text, sizeof(text), "Discard %u unsaved changes and close the web access point?", kPendingChanges);
+    snprintf(text, sizeof(text), "Discard %u unsaved changes and close the web access point?", pending);
   } else {
     snprintf(text, sizeof(text), "Close the web access point now?");
   }

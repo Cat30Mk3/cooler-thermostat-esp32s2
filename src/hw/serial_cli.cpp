@@ -76,6 +76,7 @@ void printHelp() {
   Serial.println("cal default               calibration to gain 1, offset 0 (run cal save to store)");
   Serial.println("clock                     show DS3231 time");
   Serial.println("clock set YYYY-MM-DD HH:MM:SS");
+  Serial.println("heap                      free heap, lowest since boot, largest free block");
 #ifdef TEST_BUILD
   Serial.println("wdt-hang                  stop feeding the watchdog (TEST build)");
   Serial.println("lvc-sim <volts>|off       simulate the 12 V reading for LVC (TEST build)");
@@ -138,6 +139,7 @@ void Console::runLine(char* line) {
   } else if (strcmp(cmd, "save") == 0) {
     const settings::Error e = settings::save(store_, live_.settings);
     if (e == settings::Error::kNone) {
+      live_.savedSettings = live_.settings;
       Serial.println("settings saved");
     } else {
       Serial.printf("save failed: %s\n", settings::errorText(e));
@@ -151,6 +153,10 @@ void Console::runLine(char* line) {
     cmdCal(tok, n);
   } else if (strcmp(cmd, "clock") == 0) {
     cmdClock(tok, n);
+  } else if (strcmp(cmd, "heap") == 0) {
+    Serial.printf("heap free=%u min=%u largest=%u\n", static_cast<unsigned>(ESP.getFreeHeap()),
+                  static_cast<unsigned>(ESP.getMinFreeHeap()),
+                  static_cast<unsigned>(ESP.getMaxAllocHeap()));
 #ifdef TEST_BUILD
   } else if (strcmp(cmd, "wdt-hang") == 0) {
     live_.wdtHang = true;

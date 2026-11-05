@@ -8,12 +8,15 @@
 
 #include "ap_session.h"
 #include "app_state.h"
+#include "clock_rtc.h"
+#include "settings.h"
 
 namespace web_portal {
 
 class Portal {
  public:
-  Portal(app::Live& live, ap_session::Session& session);
+  Portal(app::Live& live, ap_session::Session& session, settings::IKeyValueStore& store,
+         ClockRtc& clock);
 
   // Call once per loop pass. Advances the session timers, starts or stops the AP to match
   // the session, serves pending requests and runs the deferred exit and reboot.
@@ -25,18 +28,35 @@ class Portal {
 
   void onRequest();
   bool requireLogin();
+  bool requireLoginApi();
   void redirect(const char* location);
   void sendPage(const char* html);
+  void sendText(int code, const char* text);
   void pageRoot();
   void postLogin();
   void jsonStatus();
+  void settingsJson();
+  void tempPage();
+  void tempApply();
+  void systemApply();
+  bool stageForm(const char* const* keys, size_t count, settings::Values& cand);
+  void clockPage();
+  void clockApply();
+  void clockSet();
+  void factoryPage();
+  void factoryConfirmPage();
+  void factoryReset();
   void exitPortal();
   void exitConfirm();
-  void applyExitChoice(const String& reason);
+  bool applyExitChoice(const String& reason);
+  bool saveSettings();
+  void discardUnsaved();
   void rebootDevice();
 
   app::Live& live_;
   ap_session::Session& session_;
+  settings::IKeyValueStore& store_;
+  ClockRtc& clock_;
   WebServer server_;
   DNSServer dns_;
   bool running_ = false;
