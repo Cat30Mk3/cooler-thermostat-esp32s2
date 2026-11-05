@@ -66,7 +66,8 @@ constexpr float kLvcRestoreDefaultV = 12.5f;
 constexpr uint8_t kTzIndexDefault = 1;           // Eastern, as in the matrix clock project
 constexpr uint8_t kTzIndexMax = 5;               // matrix clock table has 6 entries (0-5)
 constexpr float kTempOffsetDefaultC = 0.0f;
-constexpr float kTempOffsetLimitC = 3.0f;        // +/- limit, 0.1 steps
+constexpr float kTempOffsetLimitC = 3.0f;        // +/- limit
+constexpr float kTempEntryStepC = 0.01f;         // typed temperature entries are rounded to this step
 
 // Cross-rule margins (design section 8.1)
 constexpr float kMinSetAboveLowHardC = 1.0f;
@@ -93,6 +94,7 @@ constexpr float kLvcMaxV = 13.0f;                // lvcCut upper bound (design 8
 constexpr float kLvcRestoreMaxV = 14.5f;         // lvcRestore upper bound (design 8.1, D-81 / risk 19)
 constexpr float kLvcWarnMinV = 11.0f;            // lvcCut outside this band gets a warning, not a rejection
 constexpr float kLvcWarnMaxV = 12.0f;
+constexpr float kLvcEntryStepV = 0.1f;           // typed lvcCut and lvcRestore entries are rounded to this step
 
 // ---- Alarm LED pattern (design section 7) -----------------------------------
 constexpr uint32_t kAlarmBlinkOnMs = 250;
@@ -126,5 +128,6 @@ constexpr uint16_t kWebPort = 80;
 constexpr uint16_t kDnsPort = 53;             // captive portal: every name resolves to the AP
 constexpr uint8_t kApIp[4] = {192, 168, 4, 1};
 constexpr size_t kStatusJsonBytes = 1024;     // fixed buffer for the /status reply
+constexpr size_t kSettingsJsonBytes = 768;    // fixed buffer for the /settings reply
 
 }  // namespace cfg

@@ -85,7 +85,51 @@ void test_n1_21_each_range_rule_rejected_on_apply(void) {
   assertError(Error::kRangeLvcRestore, settings::applyKey(v, "lvcRestore", "14.6"));
   assertError(Error::kRangeTzIndex, settings::applyKey(v, "tzIndex", "6"));
   assertError(Error::kRangeTempOffset, settings::applyKey(v, "tempOffset", "3.5"));
-  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "0.15") != Error::kNone);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "0.15") == Error::kNone);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "-3.0") == Error::kNone);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "3.0") == Error::kNone);
+}
+
+void test_b2_15_offset_rounds_to_hundredths(void) {
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "0.456") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.46f, v.tempOffsetC);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "0.45") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.45f, v.tempOffsetC);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "-0.125") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, -0.13f, v.tempOffsetC);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "0.004") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.0f, v.tempOffsetC);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "2.996") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 3.0f, v.tempOffsetC);
+  assertError(Error::kRangeTempOffset, settings::applyKey(v, "tempOffset", "3.004"));
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 3.0f, v.tempOffsetC);
+}
+
+void test_b2_15_lvc_rounds_to_tenths(void) {
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_TRUE(settings::applyKey(v, "lvcCut", "11.04") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 11.0f, v.lvcCutV);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "lvcRestore", "12.96") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 13.0f, v.lvcRestoreV);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "lvcCut", "11.06") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 11.1f, v.lvcCutV);
+  assertError(Error::kRangeLvcRestore, settings::applyKey(v, "lvcRestore", "14.56"));
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 13.0f, v.lvcRestoreV);
+}
+
+void test_b2_15_setpoints_round_to_hundredths(void) {
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_TRUE(settings::applyKey(v, "lowHard", "1.506") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 1.51f, v.lowHardC);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "highHard", "8.557") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 8.56f, v.highHardC);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "maxSet", "6.1234") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 6.12f, v.maxSetC);
+  TEST_ASSERT_TRUE(settings::applyKey(v, "minSet", "3.456") == Error::kNone);
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 3.46f, v.minSetC);
+  assertError(Error::kRangeMaxSet, settings::applyKey(v, "maxSet", "125.004"));
+  TEST_ASSERT_FLOAT_WITHIN(0.0001f, 6.12f, v.maxSetC);
 }
 
 void test_n1_21_each_cross_rule_rejected_on_apply(void) {
@@ -252,6 +296,36 @@ void test_b2_15_staged_candidate_is_taken_once(void) {
   TEST_ASSERT_FALSE(staged.takeStaged(out));
 }
 
+// B2-17: the web path stages only a candidate that passed check(), so a rejected set never
+// reaches the active settings.
+void test_b2_17_rejected_set_is_not_staged(void) {
+  settings::Staged staged;
+  const settings::Values active = settings::defaults();
+  settings::Values cand = active;
+  assertError(Error::kNone, settings::setField(cand, "minSet", "5.50"));
+  assertError(Error::kMaxSetVsMinSet, settings::check(cand));
+  settings::Values out = active;
+  TEST_ASSERT_FALSE(staged.takeStaged(out));
+  TEST_ASSERT_EQUAL(0u, settings::countDifferences(out, settings::defaults()));
+}
+
+// B2-17: a valid set changes nothing until the pass takes it, then all its fields change together.
+void test_b2_17_valid_set_takes_effect_at_next_pass_only(void) {
+  settings::Staged staged;
+  settings::Values active = settings::defaults();
+  settings::Values cand = active;
+  assertError(Error::kNone, settings::setField(cand, "minSet", "3.50"));
+  assertError(Error::kNone, settings::setField(cand, "maxSet", "4.50"));
+  assertError(Error::kNone, settings::check(cand));
+  staged.stage(cand);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.0f, active.minSetC);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 5.0f, active.maxSetC);
+  TEST_ASSERT_TRUE(staged.takeStaged(active));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.5f, active.minSetC);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 4.5f, active.maxSetC);
+  TEST_ASSERT_FALSE(staged.takeStaged(active));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_defaults_match_design_and_pass_check);
@@ -262,6 +336,11 @@ int main(void) {
   RUN_TEST(test_b2_15_lvc_cut_warning_band);
   RUN_TEST(test_b2_15_count_differences_uses_stored_text);
   RUN_TEST(test_b2_15_staged_candidate_is_taken_once);
+  RUN_TEST(test_b2_17_rejected_set_is_not_staged);
+  RUN_TEST(test_b2_17_valid_set_takes_effect_at_next_pass_only);
+  RUN_TEST(test_b2_15_offset_rounds_to_hundredths);
+  RUN_TEST(test_b2_15_setpoints_round_to_hundredths);
+  RUN_TEST(test_b2_15_lvc_rounds_to_tenths);
   RUN_TEST(test_n1_21_each_cross_rule_rejected_on_apply);
   RUN_TEST(test_n1_21_parse_and_unknown_key_rejected);
   RUN_TEST(test_n1_21_rejected_apply_leaves_values_unchanged);

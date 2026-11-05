@@ -20,8 +20,11 @@ struct CalPoint {
 };
 
 struct Live {
-  // Settings and calibration in RAM. Saved only by the serial save and cal save commands.
+  // Settings and calibration in RAM. Saved to NVS only by Save & Exit (web) and the serial
+  // save and factory-reset commands. savedSettings is the last value written to NVS.
   settings::Values settings;
+  settings::Values savedSettings;
+  settings::Staged stagedSettings;  // web Apply; the control loop takes it at the start of a pass
   bool settingsLoaded;
   bool bootWarning;  // a stored value was defaulted at boot
   calibration::Linear voltCal;

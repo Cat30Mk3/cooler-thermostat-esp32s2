@@ -58,6 +58,20 @@ bool parseFloat(const char* text, float& out) {
   return true;
 }
 
+// Rounds an in-range value to a fixed step, half away from zero. Out-of-range values are left as
+// parsed so checkField rejects them. Rounding is done in double so 0.45 (stored as 0.4499999)
+// gives 0.45.
+bool parseRounded(const char* text, float& out, float lo, float hi, float step) {
+  float v = 0.0f;
+  if (!parseFloat(text, v)) return false;
+  if (inRange(v, lo, hi)) {
+    const double s = static_cast<double>(step);
+    v = static_cast<float>(lround(static_cast<double>(v) / s) * s);
+  }
+  out = v;
+  return true;
+}
+
 // Digits only. Values above 255 are clamped so the range check reports them.
 bool parseUint8(const char* text, uint8_t& out) {
   if (text == nullptr || *text == '\0') return false;
@@ -74,13 +88,21 @@ bool parseUint8(const char* text, uint8_t& out) {
 // Writes the field only on success, so a failed parse leaves v unchanged.
 bool parseField(Values& v, Field f, const char* text) {
   switch (f) {
-    case Field::kMinSet: return parseFloat(text, v.minSetC);
-    case Field::kMaxSet: return parseFloat(text, v.maxSetC);
-    case Field::kLowHard: return parseFloat(text, v.lowHardC);
-    case Field::kHighHard: return parseFloat(text, v.highHardC);
-    case Field::kLvcCut: return parseFloat(text, v.lvcCutV);
-    case Field::kLvcRestore: return parseFloat(text, v.lvcRestoreV);
-    case Field::kTempOffset: return parseFloat(text, v.tempOffsetC);
+    case Field::kMinSet:
+      return parseRounded(text, v.minSetC, cfg::kSetpointMinC, cfg::kSetpointMaxC, cfg::kTempEntryStepC);
+    case Field::kMaxSet:
+      return parseRounded(text, v.maxSetC, cfg::kSetpointMinC, cfg::kSetpointMaxC, cfg::kTempEntryStepC);
+    case Field::kLowHard:
+      return parseRounded(text, v.lowHardC, cfg::kLowHardMinC, cfg::kLowHardMaxC, cfg::kTempEntryStepC);
+    case Field::kHighHard:
+      return parseRounded(text, v.highHardC, cfg::kHighHardMinC, cfg::kHighHardMaxC, cfg::kTempEntryStepC);
+    case Field::kLvcCut:
+      return parseRounded(text, v.lvcCutV, cfg::kLvcMinV, cfg::kLvcMaxV, cfg::kLvcEntryStepV);
+    case Field::kLvcRestore:
+      return parseRounded(text, v.lvcRestoreV, cfg::kLvcMinV, cfg::kLvcRestoreMaxV, cfg::kLvcEntryStepV);
+    case Field::kTempOffset:
+      return parseRounded(text, v.tempOffsetC, -cfg::kTempOffsetLimitC, cfg::kTempOffsetLimitC,
+                          cfg::kTempEntryStepC);
     case Field::kTzIndex: return parseUint8(text, v.tzIndex);
     case Field::kMode:
       if (strcmp(text, "AUTO") == 0) { v.manualMode = false; return true; }
@@ -116,15 +138,10 @@ Error checkField(const Values& v, Field f) {
                                                                          : Error::kRangeLvcRestore;
     case Field::kTzIndex:
       return v.tzIndex <= cfg::kTzIndexMax ? Error::kNone : Error::kRangeTzIndex;
-    case Field::kTempOffset: {
-      if (!inRange(v.tempOffsetC, -cfg::kTempOffsetLimitC, cfg::kTempOffsetLimitC)) {
-        return Error::kRangeTempOffset;
-      }
-      // Steps of 0.1 °C (design 8.1).
-      const float tenths = v.tempOffsetC * 10.0f;
-      const float nearest = static_cast<float>(static_cast<long>(tenths < 0.0f ? tenths - 0.5f : tenths + 0.5f));
-      return fabsf(tenths - nearest) < kEps ? Error::kNone : Error::kRangeTempOffset;
-    }
+    case Field::kTempOffset:
+      return inRange(v.tempOffsetC, -cfg::kTempOffsetLimitC, cfg::kTempOffsetLimitC)
+                 ? Error::kNone
+                 : Error::kRangeTempOffset;
     case Field::kMode:
     case Field::kManualOn:
     case Field::kCount:
@@ -177,7 +194,7 @@ bool formatValue(const Values& v, Field f, char* buf, size_t cap) {
     case Field::kMode: n = snprintf(buf, cap, "%s", v.manualMode ? "MANUAL" : "AUTO"); break;
     case Field::kManualOn: n = snprintf(buf, cap, "%s", v.manualOn ? "ON" : "OFF"); break;
     case Field::kTzIndex: n = snprintf(buf, cap, "%u", static_cast<unsigned>(v.tzIndex)); break;
-    case Field::kTempOffset: n = snprintf(buf, cap, "%.1f", v.tempOffsetC); break;
+    case Field::kTempOffset: n = snprintf(buf, cap, "%.2f", v.tempOffsetC); break;
     case Field::kCount: break;
   }
   return n >= 0 && static_cast<size_t>(n) < cap;
