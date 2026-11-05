@@ -191,6 +191,69 @@ void test_format_rejects_small_buffer(void) {
   TEST_ASSERT_EQUAL_UINT32(0, energy::formatEnergy(1234.5, buf, sizeof buf));
 }
 
+void test_day_index_consecutive_dates_differ_by_one(void) {
+  TEST_ASSERT_EQUAL_UINT32(0, energy::dayIndexFromDate(1970, 1, 1));
+  TEST_ASSERT_EQUAL_UINT32(1, energy::dayIndexFromDate(1970, 1, 2));
+  TEST_ASSERT_EQUAL_UINT32(energy::dayIndexFromDate(2024, 12, 31) + 1,
+                           energy::dayIndexFromDate(2025, 1, 1));
+  TEST_ASSERT_EQUAL_UINT32(energy::dayIndexFromDate(2024, 2, 28) + 2,
+                           energy::dayIndexFromDate(2024, 3, 1));  // 2024 is a leap year
+  TEST_ASSERT_EQUAL_UINT32(energy::dayIndexFromDate(2026, 11, 4) + 1,
+                           energy::dayIndexFromDate(2026, 11, 5));
+}
+
+void test_persist_round_trip_restores_all_fields(void) {
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 100, true, 40.0f, 1.0f);
+  energy::tick(s, true, 101, true, 30.0f, 3600.0f);  // rolls to a new day
+  energy::tick(s, true, 101, false, 0.0f, 10.0f);
+  char text[160];
+  const size_t n = energy::encode(s, text, sizeof text);
+  TEST_ASSERT_TRUE(n > 0);
+
+  energy::State r{};
+  energy::init(r);
+  r.writeNow = true;
+  TEST_ASSERT_TRUE(energy::decode(text, r));
+  TEST_ASSERT_EQUAL_UINT32(s.dayIndex, r.dayIndex);
+  TEST_ASSERT_TRUE(r.dayKnown);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-6, s.today.actualWh, r.today.actualWh);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-6, s.yesterday.actualWh, r.yesterday.actualWh);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-6, s.continuous.actualWh, r.continuous.actualWh);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-6, s.continuous.noControlWh, r.continuous.noControlWh);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-6, s.onPowerSumW, r.onPowerSumW);
+  TEST_ASSERT_EQUAL_UINT32(s.onSamples, r.onSamples);
+  TEST_ASSERT_FALSE(r.writeNow);
+}
+
+void test_decode_rejects_bad_records_and_keeps_state(void) {
+  energy::State s{};
+  energy::init(s);
+  s.today.actualWh = 7.0;
+  const char* bad[] = {
+      "",
+      "2 100 1 0 0 0 0 0 0 0 0",       // wrong version
+      "1 100 1 0 0 0 0 0 0 0",         // missing field
+      "1 100 1 -5 0 0 0 0 0 0 0",      // negative energy
+      "1 100 1 nan 0 0 0 0 0 0 0",     // not finite
+      "1 100 2 0 0 0 0 0 0 0 0",       // dayKnown must be 0 or 1
+      "1 100 1 0 0 0 0 0 0 0 0 junk",  // trailing text
+      "1 abc 1 0 0 0 0 0 0 0 0",       // not a number
+  };
+  for (const char* text : bad) {
+    TEST_ASSERT_FALSE(energy::decode(text, s));
+    TEST_ASSERT_DOUBLE_WITHIN(0.001, 7.0, s.today.actualWh);
+  }
+}
+
+void test_encode_rejects_small_buffer(void) {
+  energy::State s{};
+  energy::init(s);
+  char buf[8];
+  TEST_ASSERT_EQUAL_UINT32(0, energy::encode(s, buf, sizeof buf));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_n3_01_integration_12v_4a_for_one_hour_is_48wh);
@@ -209,5 +272,9 @@ int main(void) {
   RUN_TEST(test_format_wh_below_one_kwh);
   RUN_TEST(test_format_kwh_at_and_above_one_kwh);
   RUN_TEST(test_format_rejects_small_buffer);
+  RUN_TEST(test_day_index_consecutive_dates_differ_by_one);
+  RUN_TEST(test_persist_round_trip_restores_all_fields);
+  RUN_TEST(test_decode_rejects_bad_records_and_keeps_state);
+  RUN_TEST(test_encode_rejects_small_buffer);
   return UNITY_END();
 }

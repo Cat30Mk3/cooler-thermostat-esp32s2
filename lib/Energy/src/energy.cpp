@@ -1,6 +1,8 @@
 #include "energy.h"
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 #include "config.h"
 
@@ -93,6 +95,99 @@ size_t formatEnergy(double wh, char* out, size_t outSize) {
     return 0;
   }
   return static_cast<size_t>(n);
+}
+
+uint32_t dayIndexFromDate(uint16_t year, uint8_t month, uint8_t day) {
+  // Days-from-civil (proleptic Gregorian). Valid for the clock range (years 2024 to 2099).
+  const int y = (month <= 2) ? year - 1 : year;
+  const int era = y / 400;
+  const unsigned yoe = static_cast<unsigned>(y - era * 400);
+  const unsigned mp = (static_cast<unsigned>(month) + 9u) % 12u;  // March = 0
+  const unsigned doy = (153u * mp + 2u) / 5u + static_cast<unsigned>(day) - 1u;
+  const unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+  return static_cast<uint32_t>(era * 146097 + static_cast<int>(doe) - 719468);
+}
+
+namespace {
+
+// Record version. Bump it if the field list changes, so an old record is not misread.
+constexpr unsigned long kRecordVersion = 1;
+
+bool nextDouble(const char*& p, double& v) {
+  char* end = nullptr;
+  v = std::strtod(p, &end);
+  if (end == p || !std::isfinite(v) || v < 0.0) {
+    return false;
+  }
+  p = end;
+  return true;
+}
+
+bool nextUlong(const char*& p, unsigned long& v) {
+  if (*p == '-' || *p == '+') {
+    return false;
+  }
+  char* end = nullptr;
+  v = std::strtoul(p, &end, 10);
+  if (end == p) {
+    return false;
+  }
+  p = end;
+  return true;
+}
+
+}  // namespace
+
+size_t encode(const State& s, char* out, size_t outSize) {
+  if (out == nullptr || outSize == 0) {
+    return 0;
+  }
+  const int n = std::snprintf(out, outSize,
+                              "%lu %lu %d %.6f %.6f %.6f %.6f %.6f %.6f %.6f %lu",
+                              kRecordVersion, static_cast<unsigned long>(s.dayIndex),
+                              s.dayKnown ? 1 : 0, s.today.actualWh, s.today.noControlWh,
+                              s.yesterday.actualWh, s.yesterday.noControlWh,
+                              s.continuous.actualWh, s.continuous.noControlWh, s.onPowerSumW,
+                              static_cast<unsigned long>(s.onSamples));
+  if (n < 0 || static_cast<size_t>(n) >= outSize) {
+    return 0;
+  }
+  return static_cast<size_t>(n);
+}
+
+bool decode(const char* text, State& s) {
+  if (text == nullptr) {
+    return false;
+  }
+  const char* p = text;
+  unsigned long version = 0;
+  unsigned long dayIndex = 0;
+  unsigned long dayKnown = 0;
+  unsigned long onSamples = 0;
+  State t{};
+  if (!nextUlong(p, version) || version != kRecordVersion) return false;
+  if (!nextUlong(p, dayIndex)) return false;
+  if (!nextUlong(p, dayKnown) || dayKnown > 1) return false;
+  double todayA = 0.0, todayN = 0.0, yestA = 0.0, yestN = 0.0, contA = 0.0, contN = 0.0, sum = 0.0;
+  if (!nextDouble(p, todayA) || !nextDouble(p, todayN) || !nextDouble(p, yestA) ||
+      !nextDouble(p, yestN) || !nextDouble(p, contA) || !nextDouble(p, contN) ||
+      !nextDouble(p, sum)) {
+    return false;
+  }
+  if (!nextUlong(p, onSamples)) return false;
+  while (*p == ' ') p++;
+  if (*p != '\0') return false;
+
+  t.dayIndex = static_cast<uint32_t>(dayIndex);
+  t.dayKnown = dayKnown == 1;
+  t.today = Period{todayA, todayN};
+  t.yesterday = Period{yestA, yestN};
+  t.continuous = Period{contA, contN};
+  t.onPowerSumW = sum;
+  t.onSamples = static_cast<uint32_t>(onSamples);
+  t.writeNow = false;
+  s = t;
+  return true;
 }
 
 }  // namespace energy

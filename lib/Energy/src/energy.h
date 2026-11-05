@@ -48,4 +48,16 @@ bool flushDue(uint32_t nowS, uint32_t lastFlushS, uint32_t flushIntervalS);
 // or 0 if the buffer is too small.
 size_t formatEnergy(double wh, char* out, size_t outSize);
 
+// Day index for a local calendar date (days since 1970-01-01). The DS3231 holds local wall
+// time (the clock page writes local fields), so the caller passes the date straight from it.
+uint32_t dayIndexFromDate(uint16_t year, uint8_t month, uint8_t day);
+
+// Writes the persisted fields as one line of text for NVS (writeNow is not stored). Returns
+// the length written, or 0 if the buffer is too small.
+size_t encode(const State& s, char* out, size_t outSize);
+
+// Reads a line written by encode(). Returns false, leaving s unchanged, if the text is not a
+// valid record. On success writeNow is false.
+bool decode(const char* text, State& s);
+
 }  // namespace energy
