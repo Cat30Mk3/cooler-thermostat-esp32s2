@@ -1,6 +1,6 @@
 # Cooler Thermostat Design
 
-Status: **approved by the user (2026-10-21).** Firmware may start after the risk review (section 15) and test plan are done, following the CLAUDE.md phase order. Open gates: main page layout and the Phase 4 graph page (11.2), to be decided before their coding starts. Items still marked **(proposed)** are not yet confirmed, but are not blocking.
+Status: **approved by the user (2026-10-21).** Firmware may start after the risk review (section 15) and test plan are done, following the CLAUDE.md phase order. Open gates: the Phase 4 graph page (11.2), to be decided before its coding starts. The main page layout was approved by the user on 2026-11-02. Items still marked **(proposed)** are not yet confirmed, but are not blocking.
 Inputs: [requirements.md](./requirements.md), [decisions.md](./decisions.md), [requirements-input.md](./requirements-input.md).
 
 Items marked **(proposed)** are Claude's recommendations. Questions Q1–Q8 (section 12) are answered and recorded in requirements.md and decisions.md (D-33, D-34 and the D-24 to D-32 updates).
@@ -260,16 +260,16 @@ Ten items. All are stored in NVS from Phase 1 (review point 6). Settings must su
 
 | Key | Default | Range / rule | Phase |
 |---|---|---|---|
-| `minSet` | 3.0 °C | ≥ low hard + 1.0; ≤ maxSet − 1.0 (minimum band 1.0 °C, A21) | 1 (serial), 2 (page) |
-| `maxSet` | 5.0 °C | ≤ high hard − 1.0; ≥ minSet + 1.0 | 1 (serial), 2 (page) |
-| `lowHard` | 1.0 °C | fixed range 0–5 °C (test build, 8.6, widens it); must be < minSet | 1 (serial), 2 (page) |
-| `highHard` | 6.0 °C | fixed range 3–10 °C (test build, 8.6, widens it); must be > maxSet | 1 (serial), 2 (page) |
-| `lvcCut` | 11.5 V | 10.0–13.0 V | 1 (serial), 2 (page) |
-| `lvcRestore` | 12.5 V | ≥ lvcCut + 0.5 V; ≤ 14.5 V (risk 19, approved 2026-10-30) | 1 (serial), 2 (page) |
+| `minSet` | 3.0 °C | ≥ low hard + 1.0; ≤ maxSet − 1.0 (minimum band 1.0 °C, A21). Stored to 0.01 °C (D-86) | 1 (serial), 2 (page) |
+| `maxSet` | 5.0 °C | ≤ high hard − 1.0; ≥ minSet + 1.0. Stored to 0.01 °C (D-86) | 1 (serial), 2 (page) |
+| `lowHard` | 1.0 °C | fixed range 0–5 °C (test build, 8.6, widens it); must be < minSet. Stored to 0.01 °C (D-86) | 1 (serial), 2 (page) |
+| `highHard` | 6.0 °C | fixed range 3–10 °C (test build, 8.6, widens it); must be > maxSet. Stored to 0.01 °C (D-86) | 1 (serial), 2 (page) |
+| `lvcCut` | 11.5 V | 10.0–13.0 V. Stored to 0.1 V (D-87). Edited on the System page | 1 (serial), 2 (page, System) |
+| `lvcRestore` | 12.5 V | ≥ lvcCut + 0.5 V; ≤ 14.5 V (risk 19, approved 2026-10-30). Stored to 0.1 V (D-87). Edited on the System page | 1 (serial), 2 (page, System) |
 | `mode` | AUTO | AUTO or MANUAL | 1 (serial), 2 (page) |
 | `manualOn` | OFF | ON or OFF | 1 (serial), 2 (page) |
 | `tzIndex` | Eastern (matching matrix clock index 1) | TZ table from matrix clock | 1 (serial), 2 (page) |
-| `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, 0.1 steps | 1 (serial), 2 (page) |
+| `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, stored to 0.01 °C (rounded on Apply, D-86). Page: typed box. Serial: same rounding | 1 (serial), 2 (page) |
 
 Validation runs on load and on every save. Any violation is rejected on save, and on load the item falls back to its default with a boot warning.
 
@@ -424,7 +424,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 - Starts when the AP button is pressed (interrupt sets a flag, debounced in the loop). Yellow LED on while open.
 - Stays open for 30 s waiting for the first client (requirement section 14). If no client connects, the AP closes and the LED goes off.
-- Once a client connects, the AP stays open while in use. It closes after 5 minutes of inactivity, as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). Decided (Q1).
+- Once a client connects, the AP stays open while in use. It closes after 5 minutes with no user action, as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). Background status polls do not count as activity, so an idle open page still times out. Decided (Q1, revised 2026-10-30 after device test).
 - Login: the matrix clock shows a random 4-digit PIN on its LED display. This device has no display, so a random PIN could not be shown. **(pending Q2)** Proposed: a fixed PIN and a WPA2 AP passphrase, both stored in the git-ignored `secrets.h`. The committed `secrets_template.h` has dummy values. Decided (Q2): WPA2 plus fixed PIN.
 - Session expiry closes the AP, as in the reference project.
 
@@ -437,7 +437,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 | Menu | 2 | links to the settings pages and System; Save & Exit and Cancel & Exit (11.4). No plain Exit, which is on Main and System only. Built so new entries can be added later |
 | System | 2 | health line (`GAP=`, RAM since boot); Exit and reboot (with confirmation) |
 | Temperature settings | 2 | min and max setpoints, mode, manual ON/OFF, temperature offset, hard limits, LVC cut-off and restore; Apply and Menu buttons (11.4, 11.5) |
-| Clock settings | 2 | time zone, date and time; Apply and Menu buttons (11.5) |
+| Clock settings | 2 | time zone, date and time; Set clock now, Apply TZ and Menu buttons (11.5) |
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
 | Graph | 4 | section 9.5 |
 | Log download | 4 | CSV |
@@ -445,7 +445,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
-Layout decided (2026-10-29). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: an Apply button and a Menu button on each page, validated, applied to the running controller only (11.4, 11.5). PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 graph page design is still open. The JSON status endpoint (11.3) fields are fixed by this layout.
+Layout decided (2026-10-29) and approved by the user for the main page (2026-11-02). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), LVC cut-off and restore (0.1 V, Apply, D-87), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: an Apply button and a Menu button on each page, validated, applied to the running controller only (11.4, 11.5). PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 graph page design is still open. The JSON status endpoint (11.3) fields are fixed by this layout.
 
 ### 11.3 Alarm list on the main page (proposed, pending approval)
 
@@ -458,7 +458,7 @@ Layout decided (2026-10-29). The user prefers the simple matrix clock style. Mai
 
 ### 11.4 Save and exit scheme (decided 2026-10-30, follows the matrix clock)
 
-- Settings pages (Temperature, Clock) have an **Apply** button and a **Menu** button. Apply validates the values and changes the running controller only. Nothing is written to NVS. Menu returns to the Menu page and neither applies nor discards. The page says "applied, use Save & Exit to keep them".
+- Settings pages (Temperature, Clock) have an **Apply** button and a **Menu** button. Apply validates the values and changes the running controller only. Nothing is written to NVS. Menu returns to the Menu page and neither applies nor discards. The page says "applied, use Save & Exit to keep them". The Clock page also has **Set clock now**, which writes the DS3231 at once (11.5, D-88).
 - The running settings are compared with the NVS copy. A counter of changed settings drives the "unsaved changes" message. Stage 1 has no settings, so the count is 0.
 - **Save & Exit** and **Cancel & Exit** appear on Main and on Menu. Plain **Exit** stays on Main and System (D-77); Menu has no plain Exit (user, 2026-10-30). Confirm pages have a **Back** button (not Cancel) that returns to the page of origin. Login Cancel stays a plain close with no save.
 - Save & Exit and Cancel & Exit both open the shared confirm page (the D-77 confirm page, styled as in D-78). The reason is passed to it as a query parameter, `reason=save` or `reason=cancel`.
@@ -468,23 +468,29 @@ Layout decided (2026-10-29). The user prefers the simple matrix clock style. Mai
   - save: write NVS, then close.
   - cancel: reload settings from NVS, then close.
 - Cancel on the confirm page returns to the page the user came from (Main or Menu). Changes stay pending.
-- Inactivity timeout or the 5 min limit closes the AP with pending changes **discarded** (reload from NVS). It does not save.
+- Inactivity timeout (5 min with no user action, polls excluded) closes the AP with pending changes **discarded** (reload from NVS). It does not save.
 - The NVS write happens only on a confirmed Save & Exit.
 
 ---
 
 ### 11.5 Stage 2 pages (approved 2026-10-30)
 
-**Temperature settings.** Fields: `minSet`, `maxSet`, `lowHard`, `highHard`, `lvcCut`, `lvcRestore`, `mode`, `manualOn`, `tempOffset` (8.1). Apply checks every rule in 8.1. If any rule fails, the whole Apply is rejected, the message names the field, and nothing changes. The page shows the live raw and corrected temperature above the offset field (8.2).
-- Hard limits and LVC are editable on the web (user, 2026-10-30), inside the fixed release ranges in 8.1. Loosening a hard limit is a safety risk, so it goes to the risk review (section 15) before the build.
+**Temperature settings.** Fields: `minSet`, `maxSet`, `lowHard`, `highHard`, `mode`, `manualOn`, `tempOffset` (8.1). Apply checks every rule in 8.1. If any rule fails, the whole Apply is rejected, the message names the field, and nothing changes. The page shows the live raw and corrected temperature above the offset field (8.2). Temperature boxes are typed, not steppers (D-85, D-86). A box rounds to 0.01 °C when the field is committed (iOS Done or check mark) and again on Apply.
+- Hard limits are editable on the web (user, 2026-10-30), inside the fixed release ranges in 8.1. Loosening a hard limit is a safety risk, so it goes to the risk review (section 15) before the build.
+- `lvcCut` and `lvcRestore` are battery voltages, not temperatures. They are on the **System** page, with one decimal (0.1 V, D-87), and use the same Apply and Save & Exit flow.
 - Apply takes effect on the next control cycle. A changed hard limit or LVC on a running cooler is applied at once.
 
 **Clock settings.** Layout as the matrix clock's "Date & Time" page (`MatrixClock_Config.cpp`, page id `datetime`; user: same design, return to Menu). The page has:
 - **Time Zone** select, set to the current `tzIndex` (`kTimezoneTable`, Canadian zones).
 - **Date / Time (local)** datetime-local box, pre-filled with the current local time (YYYY-MM-DDTHH:MM). Pressing it opens the phone's date and time picker.
-- **Reset** (reloads the page from the controller's current time zone and time; discards unapplied edits), **Apply** and **Menu** buttons. The user asked for Apply and Menu in place of the matrix clock's Check button (approved 2026-10-30). The iOS checkmark on the date picker only confirms the picker; it is not a page button.
+- **Reset to controller time** (reloads the page from the controller's current time zone and time; discards unapplied edits), **Set clock now**, **Apply TZ** and **Menu** buttons. The user asked for Apply and Menu in place of the matrix clock's Check button (approved 2026-10-30). The iOS checkmark on the date picker only confirms the picker; it is not a page button.
+- A one-line note: "Set clock now writes the DS3231 at once. Apply TZ stages the time zone only; Save & Exit keeps it."
 
-The matrix clock stages the date/time when the field is posted and sets the DS3231 (and the system time) in the same submit. Here the DS3231 time is set on Apply. It is a hardware action, not a saved setting, so it is not written to NVS. The time zone is validated on Apply and saved only on Save & Exit, as in 11.4.
+The matrix clock stages the date/time when the field is posted and sets the DS3231 (and the system time) in the same submit. Here the DS3231 is set only by **Set clock now** (`/clock/set`, D-88). It is a hardware action, not a saved setting, so it is not staged and not written to NVS. **Apply TZ** (`/clock/apply`) stages the time zone only. The time zone is validated on Apply TZ and saved only on Save & Exit, as in 11.4.
+
+Note: the iOS date picker's own Reset returns the field to the value it had when the picker opened, not to the current time. It is not the page's Reset button.
+
+Future enhancement (not scheduled, user request 2026-11-02): add a button to the Clock page that sets the DS3231 to the current device (phone) time, without typing a value.
 
 **Factory reset.** Reached from the System page (11.2).
 1. The Factory reset page lists each setting in 8.3 as **current → default** (for example `Max setpoint 6.0 °C → 5.0 °C`; unchanged items are marked "unchanged"). The defaults come from the same constants the reset uses, so the list cannot drift. It also lists what is kept (energy totals, the log, the DS3231 time and the calibration constants). It has one button, **Factory reset**, and a Back button to System.
