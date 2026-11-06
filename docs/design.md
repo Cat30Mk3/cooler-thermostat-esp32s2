@@ -466,7 +466,7 @@ Notes:
 #### 10.1.4 iPhone sync button (approved)
 
 - The clock page gets **Sync from this device**. The browser sends its current time as a UTC epoch (JavaScript `Date.now()/1000`) to `POST /clock/sync`, and the firmware sets the DS3231 to it. No conversion is needed, since the device clock is already UTC.
-- It is a hardware action like **Set clock now**: written at once, not staged, not stored in NVS.
+- It writes the DS3231 and saves the selected time zone (D-96, section 11.5). The zone is saved only after the clock write, and only if every field is valid.
 - Reject a value before 2024-01-01 UTC or at or after 2100-01-01 UTC (`cfg::kClockSyncMinUnix` and `cfg::kClockSyncMaxUnix`).
 - Used once after flashing to set the UTC clock, and after any power or RTC fault.
 
@@ -518,7 +518,8 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 
 - Starts when the AP button is pressed (interrupt sets a flag, debounced in the loop). Yellow LED on while open.
 - Stays open for 30 s waiting for the first client (requirement section 14). If no client connects, the AP closes and the LED goes off.
-- Once a client connects, the AP stays open while in use. It closes after 5 minutes with no user action, as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). Background status polls do not count as activity, so an idle open page still times out. Decided (Q1, revised 2026-10-30 after device test).
+- Once a client connects, the AP stays open while in use. It closes after the inactivity timeout with no user action (section 11.4), as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). Background status polls do not count as activity, so an idle open page still times out. Decided (Q1, revised 2026-10-30 after device test).
+- When the last connected client leaves (for example, the phone locks or switches to home Wi-Fi), the AP closes and the LED goes off. Login is cleared (D-98). A client that joins again must press the AP button, then log in.
 - Login: the matrix clock shows a random 4-digit PIN on its LED display. This device has no display, so a random PIN could not be shown. **(pending Q2)** Proposed: a fixed PIN and a WPA2 AP passphrase, both stored in the git-ignored `secrets.h`. The committed `secrets_template.h` has dummy values. Decided (Q2): WPA2 plus fixed PIN.
 - Session expiry closes the AP, as in the reference project.
 
@@ -529,9 +530,9 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 | Login | 2 | PIN entry |
 | Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); link to Menu; Save & Exit and Cancel & Exit (11.4); plain Exit |
 | Menu | 2 | links to the settings pages and System; Save & Exit and Cancel & Exit (11.4). No plain Exit, which is on Main and System only. Built so new entries can be added later |
-| System | 2 | health line (`GAP=`, RAM since boot); Exit and reboot (with confirmation) |
+| System | 2 | health line (`GAP=`, RAM since boot); lvcCut, lvcRestore and AP timeout (minutes, default 60); Apply, Exit and reboot (with confirmation) |
 | Temperature settings | 2 | min and max setpoints, mode, manual ON/OFF, temperature offset, hard limits, LVC cut-off and restore; Apply and Menu buttons (11.4, 11.5) |
-| Clock settings | 2 | time zone, date and time; Set clock now, Apply TZ and Menu buttons (11.5) |
+| Clock settings | 2 | time zone, date and time; Sync from this device, Set Clock and Menu buttons (11.5) |
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
 | Graph | 4 | section 9.5 |
 | Log download | 4 | CSV |
@@ -552,7 +553,7 @@ Layout decided (2026-10-29) and approved by the user for the main page (2026-11-
 
 ### 11.4 Save and exit scheme (decided 2026-10-30, follows the matrix clock)
 
-- Settings pages (Temperature, Clock) have an **Apply** button and a **Menu** button. Apply validates the values and changes the running controller only. Nothing is written to NVS. Menu returns to the Menu page and neither applies nor discards. The page says "applied, use Save & Exit to keep them". The Clock page also has **Set clock now**, which writes the DS3231 at once (11.5, D-88).
+- Settings pages (Temperature, System) have an **Apply** button and a **Menu** button. Apply validates the values and changes the running controller only. Nothing is written to NVS. Menu returns to the Menu page and neither applies nor discards. The page says "applied, use Save & Exit to keep them". The Clock page has no Apply; its Sync and Set Clock buttons write the DS3231 and save the zone at once (11.5, D-96).
 - The running settings are compared with the NVS copy. A counter of changed settings drives the "unsaved changes" message. Stage 1 has no settings, so the count is 0.
 - **Save & Exit** and **Cancel & Exit** appear on Main and on Menu. Plain **Exit** stays on Main and System (D-77); Menu has no plain Exit (user, 2026-10-30). Confirm pages have a **Back** button (not Cancel) that returns to the page of origin. Login Cancel stays a plain close with no save.
 - Save & Exit and Cancel & Exit both open the shared confirm page (the D-77 confirm page, styled as in D-78). The reason is passed to it as a query parameter, `reason=save` or `reason=cancel`.
@@ -562,7 +563,8 @@ Layout decided (2026-10-29) and approved by the user for the main page (2026-11-
   - save: write NVS, then close.
   - cancel: reload settings from NVS, then close.
 - Cancel on the confirm page returns to the page the user came from (Main or Menu). Changes stay pending.
-- Inactivity timeout (5 min with no user action, polls excluded) closes the AP with pending changes **discarded** (reload from NVS). It does not save.
+- Inactivity timeout closes the AP with pending changes **discarded** (reload from NVS). It does not save. The timeout is 60 minutes by default (`cfg::kApTimeoutDefaultMin`), set on the System page in minutes (1 to 240, `cfg::kApTimeoutMinMin` to `cfg::kApTimeoutMaxMin`), saved in NVS as `apTimeoutMin`, and counted from the last user request with polls excluded. A change applies from the next AP opening (D-96).
+- Losing the last client closes the AP the same way, with pending changes discarded (D-98).
 - The NVS write happens only on a confirmed Save & Exit.
 
 ---
@@ -577,10 +579,20 @@ Layout decided (2026-10-29) and approved by the user for the main page (2026-11-
 **Clock settings.** Layout as the matrix clock's "Date & Time" page (`MatrixClock_Config.cpp`, page id `datetime`; user: same design, return to Menu). The page has:
 - **Time Zone** select, set to the current `tzIndex` (`kTimezoneTable`, Canadian zones).
 - **Date / Time (local)** datetime-local box, pre-filled with the current local time (YYYY-MM-DDTHH:MM). Pressing it opens the phone's date and time picker.
-- **Reset to controller time** (reloads the page from the controller's current time zone and time; discards unapplied edits), **Set clock now**, **Apply TZ** and **Menu** buttons. The user asked for Apply and Menu in place of the matrix clock's Check button (approved 2026-10-30). The iOS checkmark on the date picker only confirms the picker; it is not a page button.
-- A one-line note: "Set clock now writes the DS3231 at once. Apply TZ stages the time zone only; Save & Exit keeps it."
+- **Reset to controller time** (reloads the page from the controller's current time zone and time; discards unapplied edits), **Sync from this device**, **Set Clock** and **Menu** buttons. The user asked for Apply and Menu in place of the matrix clock's Check button, and Apply has since been removed (D-96). The iOS checkmark on the date picker only confirms the picker; it is not a page button.
+- **Set Clock** is disabled until the date/time box is edited. Once enabled it stays enabled if the time zone is changed afterwards; the typed digits are then written in the zone selected at the time of the press. Changing the time zone alone does nothing.
+- The main page clock row shows the local time followed by the zone name in effect (EST or EDT for Eastern, from the POSIX rule). A separate zone row is not shown.
+- A one-line note: "Times are local, in the selected time zone. The DS3231 keeps UTC. Sync from this device sets the clock and saves the time zone. Set Clock is enabled once you edit the date/time, and it sets the clock and saves the time zone. Changing the zone alone saves nothing."
 
-The matrix clock stages the date/time when the field is posted and sets the DS3231 (and the system time) in the same submit. Here the DS3231 is set only by **Set clock now** (`/clock/set`, D-88). It is a hardware action, not a saved setting, so it is not staged and not written to NVS. **Apply TZ** (`/clock/apply`) stages the time zone only. The time zone is validated on Apply TZ and saved only on Save & Exit, as in 11.4.
+**Clock save model (D-96, approved by the user in the Phase 3 bench session).** There is one save path for the clock and the zone, and it does not use Apply or Save & Exit. Sync and Set Clock both write the DS3231 and save the selected zone to NVS at once.
+- **Sync from this device** (`/clock/sync`): sets the DS3231 to the browser's UTC time and saves the selected zone.
+- **Set Clock** (`/clock/set`): sets the DS3231 to the typed local time, read in the selected zone, and saves the selected zone. The box must have been edited first.
+- Both handlers validate every field first (time zone, date/time, device time, gap times, DS3231 present). If any check fails, neither the clock nor the zone is written. The zone is saved only after the DS3231 write.
+- The zone is saved from the saved settings, so unsaved edits on other pages are not written and Cancel still discards them. The live copies then follow the saved zone, and any waiting staged candidate takes the new zone.
+- The five cases: zone then Sync saves both; zone then clock edit then Set Clock saves both (the typed time is read in the new zone); Sync alone saves both; clock edit then Set Clock saves both; zone then Set Clock saves the zone and writes the typed time in the new zone.
+- `/clock/apply` is removed. The time zone no longer goes through Apply or Save & Exit.
+
+The matrix clock stages the date/time when the field is posted and sets the DS3231 (and the system time) in the same submit. Here the DS3231 is set only by **Sync from this device** or **Set Clock**, and both also save the zone (D-96). The clock is a hardware action, so it is not staged.
 
 Note: the iOS date picker's own Reset returns the field to the value it had when the picker opened, not to the current time. It is not the page's Reset button.
 
