@@ -469,14 +469,45 @@ Notes:
 - Reject a value before 2024-01-01 or after 2099-12-31 (as in risk 22).
 - Used once after flashing to set the UTC clock, and after any power or RTC fault.
 
-#### 10.1.5 Risks (new)
+#### 10.1.5 Adding or correcting a zone (maintenance procedure)
+
+Where: the table is one array in `lib/TimeZone` (the `kZones` list). The number of zones is taken from the array size, so no other constant needs changing. The portal select and the serial list read the same array.
+
+Rule syntax (POSIX TZ, as used by the matrix clock and newlib `setenv("TZ")`):
+- The offset is the time to add to local time to get UTC, so the sign is inverted. `EST5` means UTC-5. `NST3:30` means UTC-3:30.
+- Names are 3 or more letters. The abbreviation is shown on the clock page. It has no effect on the offset.
+- A fixed zone has no DST part: `CST6`, `MDT7`. Do not add a DST name to a fixed zone.
+- A DST zone is `STDoffsetDST[offset],start,end`. Start and end use `Mm.w.d`: month, week (1 to 5, 5 is the last), weekday (0 is Sunday). Example: `M3.2.0` is the second Sunday of March, `M11.1.0` is the first Sunday of November.
+- The change time is 02:00 local by default. Other times are written with `/hh[:mm]` after the rule. Use this only when a zone's notice gives a different time.
+- Julian-day forms (`Jn`, `n`) are not accepted. The parser rejects them.
+
+Adding a zone:
+1. Verify the rule against an authoritative source (government notice, or IANA tzdata). Record the source in the decision log.
+2. Append the new row to the end of `kZones`. Never insert or reorder, because `tzIndex` is stored in NVS by position.
+3. Add native tests (section 3.1 N3-11 to N3-22 style): a winter date, a summer date and, for a DST zone, one date either side of each change.
+4. Update the table in 10.1.1 and add a decision log entry.
+5. Build `lolin_esp32s2_mini` and run the native suite with zero project warnings.
+6. Bench: select the zone on the clock page, confirm the displayed local time offset, and confirm the DS3231 (UTC) is unchanged.
+
+Correcting a zone:
+1. Change only the rule string in that row. The index does not change, so saved settings keep pointing at the same place.
+2. Add or update the native test expectations for that zone.
+3. Log the old rule, the new rule, the source, and the effect (for example, "from the next change date").
+4. A correction does not change stored times. Logged UTC times are unchanged. Only displayed local time changes.
+
+Retiring a zone: do not delete the row. Keep it and mark its label as "(retired)". Retired rows stay in the table so stored indexes still resolve. Hide retired rows from the select only if the user asks.
+
+Reporting a change in the law: a DST change does not need a firmware change if the rule string already covers it. Otherwise follow the correcting steps. The user supplies the source and date; the firmware does not fetch rules.
+
+#### 10.1.6 Risks (new)
 
 | # | Risk | Mitigation |
 |---|---|---|
 | T1 | Wrong zone rules or a new Canadian change | Rules are data, one row each. Verify against the current source before each release. Zone index is stable once in NVS. |
 | T2 | Local entry in the gap or on the repeat hour | Gap rejected with a message. Repeat uses the first occurrence and is stated on the page. |
 | T3 | Old local-time DS3231 value kept after the change | One-time re-set via the sync button after flashing (10.1.4). Clock page shows the UTC value and local value so the user can check. |
-| T4 | Energy day on a 23 h or 25 h day | Day index from the converted local date. Totals are not cleared at the change. Tested natively (N3 energy DST tests). |
+| T4 | Energy day on a 23 h or 25 h day | Day index from the converted local date. Totals are not cleared at the change. Tested natively (N3-03, N3-17, N3-18). |
+| T5 | Wrong rule added or a rule typo | Native tests per zone (step 3 of 10.1.5) and a bench check of the displayed offset. A bad rule string is rejected by the parser (N3-19), and the firmware keeps UTC and shows a warning. |
 
 ---
 

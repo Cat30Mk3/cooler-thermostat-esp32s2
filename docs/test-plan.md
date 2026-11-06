@@ -219,8 +219,8 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | ID | Test | Pass criterion |
 |---|---|---|
 | N3-01 | Integration: 12 V × 4 A for 3600 one-second steps | 48 Wh ±0.001 Wh. |
-| N3-02 | Day boundary at local midnight, from the DS3231 date (D-92) | totals move to "yesterday" at 00:00:00 local. |
-| N3-03 | Manual clock change across DST (D-92) | a move back clears yesterday; a move forward by one day rolls today into yesterday. The DS3231 does not change for DST by itself. |
+| N3-02 | Day boundary at local midnight, from the UTC clock converted with the zone rule (10.1) | totals move to "yesterday" at 00:00:00 local, for a UTC-5 and a UTC-7 zone. |
+| N3-03 | Local day of 23 h (spring forward) and 25 h (fall back) | Both are one local day. Totals are not cleared at the change. Totals before and after are kept. |
 | N3-04 | Reset today, reset yesterday, reset continuous | each clears its actual and theoretical totals only. |
 | N3-05 | Theoretical energy (A19): cooler ON 25% of the time at 48 W | theoretical = mean ON power × elapsed time, from the same samples. |
 | N3-06 | Flush every 10 min | an NVS write per 10 min, never on the 1 s path. |
@@ -228,6 +228,20 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | N3-08 | Theoretical energy before the first ON sample (A30) | Uses the nominal 45.6 W constant until the first measured ON sample, then switches to the measured mean. Never 0 Wh while the cooler is off. |
 | N3-09 | Reset written at once (risk 26, proposed) | A reset writes to NVS immediately, not on the 10 min flush. A simulated restart after the reset keeps it cleared. |
 | N3-10 | Clock invalid (A29) | Integration pauses while the clock is invalid and resumes when it is valid. No time is added during the pause. |
+| N3-11 | Time base: fixed zone, winter and summer (`CST6`, `MDT7`) | The same UTC epoch gives UTC-6 (CST6) and UTC-7 (MDT7) in both January and July. No DST shift. |
+| N3-12 | UTC0 zone (index 0) | Local time equals UTC. |
+| N3-13 | Eastern, UTC to local, both sides of spring forward (2026-03-08 02:00 local) | Before the change UTC-5, after UTC-4. Local times 01:59 and 03:00 are correct. |
+| N3-14 | Eastern, UTC to local, both sides of fall back (2026-11-01 02:00 EDT → 01:00 EST) | Before UTC-4, after UTC-5. The repeated local hour 01:00 to 01:59 maps to two different UTC times, and both are shown correctly. |
+| N3-15 | Local to UTC, spring-forward gap (2026-03-08 02:30 local) | Rejected with the gap error. The UTC value is not written and the DS3231 is not changed. |
+| N3-16 | Local to UTC, fall-back repeat (2026-11-01 01:30 local) | First occurrence used (EDT, UTC-4), giving 05:30 UTC. The repeat flag is set for the page message. |
+| N3-17 | Energy day index at a 23 h day (spring forward) | The day index changes at the local midnight UTC epoch. The day is 23 h long. |
+| N3-18 | Energy day index at a 25 h day (fall back) | The day index changes at the local midnight UTC epoch. The day is 25 h long and the energy totals are kept. |
+| N3-19 | Rule parser: malformed or unsupported strings (`EST`, `EST5EDT,J60,J300`, empty, offset over 24 h) | Each is rejected. The zone falls back to UTC with a warning flag. No crash. |
+| N3-20 | Newfoundland half-hour (`NST3:30NDT2:30,M3.2.0,M11.1.0`) | Winter UTC-3:30, summer UTC-2:30. Round-trip local to UTC to local is exact. |
+| N3-21 | Round trip for all zones, 2026 to 2028, hourly | local → UTC → local returns the same fields, except for the gap times (rejected) and the repeat hour (first occurrence). |
+| N3-22 | Table structure: index bounds and count | `kZones` count matches the highest valid index plus one. An index out of range is rejected. The table is compiled with the zone count visible to the select. |
+
+Each zone added or corrected under 10.1.5 adds its own test in the N3-11 style. The test name carries the zone label.
 
 ### 3.2 Bench tests
 
@@ -236,6 +250,12 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | B3-01 | Energy against the meter | Fixed 12 V bulb load, 2 h. Compare the firmware continuous total against V × I from the meter readings over the same 2 h. | Within ±3% of the meter. |
 | B3-02 | Energy reset | Reset each total with confirmation. | Each clears only its own totals. |
 | B3-03 | Power cut | Power cut 30 min into a run, then restore. | Totals restored to at least the last flush. Loss ≤ 10 min. |
+| B3-04 | Sync from this device (10.1.4) | Open the Clock page on a phone and press **Sync from this device**. Compare the DS3231 UTC shown on the device with the phone UTC. | Within 2 s. Clock valid. |
+| B3-05 | One-time RTC re-set after flashing | After flashing, sync once (B3-04). Check the DS3231 reads UTC, not local. | The UTC value matches the phone UTC. The local display shows the selected zone's offset. |
+| B3-06 | Local entry conversion | Set zone Eastern. Enter local 12:00 on 2026-11-05 on the clock page and set. Read the DS3231 UTC. | 17:00 UTC (EST, UTC-5). |
+| B3-07 | Zone change does not move the clock | Change the zone on the clock page, apply and save. Read the DS3231 UTC before and after. | DS3231 UTC unchanged. Only the displayed local time changes by the offset difference. |
+| B3-08 | Gap rejection on the page | Enter local 2026-03-08 02:30 with zone Eastern and set. | Page shows the gap error. DS3231 unchanged. |
+| B3-09 | Energy day across a DST change (bench, optional) | Keep the cooler running across the next DST change (next fall back in the Eastern zone). | Today and yesterday totals are not cleared at the change. Page shows the right local date. |
 
 ---
 
