@@ -41,7 +41,6 @@ class Portal {
   void systemApply();
   bool stageForm(const char* const* keys, size_t count, settings::Values& cand);
   void clockPage();
-  void clockApply();
   void clockSet();
   void clockSync();
   void factoryPage();
@@ -55,6 +54,8 @@ class Portal {
   bool applyExitChoice(const String& reason);
   bool saveSettings();
   void discardUnsaved();
+  bool zoneFromForm(uint8_t& tz);
+  bool saveZone(uint8_t tz);
   void rebootDevice();
 
   app::Live& live_;
@@ -64,7 +65,6 @@ class Portal {
   WebServer server_;
   DNSServer dns_;
   bool running_ = false;
-  uint8_t lastStations_ = 0;
   uint32_t nowMs_ = 0;
   bool exitPending_ = false;
   uint32_t exitAtMs_ = 0;

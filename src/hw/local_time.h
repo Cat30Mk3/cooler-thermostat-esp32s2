@@ -13,6 +13,11 @@ inline tzone::Civil toLocal(const DateTime& utc, const tzone::Parsed& zone) {
   return tzone::utcToLocal(static_cast<int64_t>(utc.unixtime()), zone);
 }
 
+// As above, and dst reports whether daylight time is in effect at that instant.
+inline tzone::Civil toLocal(const DateTime& utc, const tzone::Parsed& zone, bool& dst) {
+  return tzone::utcToLocal(static_cast<int64_t>(utc.unixtime()), zone, &dst);
+}
+
 // UTC clock value for local fields. Returns false in a spring-forward gap, where the local time
 // does not exist. A fall-back repeat maps to its first (daylight) occurrence.
 inline bool fromLocal(const tzone::Civil& local, const tzone::Parsed& zone, DateTime& utc) {

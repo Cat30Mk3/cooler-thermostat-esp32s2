@@ -54,6 +54,7 @@ constexpr char kMenuPage[] = R"HTML(<!doctype html><html><head><meta charset='ut
 // Main status page: same markup and CSS as the matrix clock pages.
 constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Main</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}h2{color:#333;margin:14px 14px 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.bg{background:#2e7d32;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}</style></head><body><div class='c'><h1>Cooler Main</h1><div class='bdy'>
 <table>
+<tr><td>Clock</td><td id="ck">--</td></tr>
 <tr><td>Temperature</td><td id="t">--</td></tr>
 <tr><td>12 V</td><td id="v">--</td></tr>
 <tr><td>Current</td><td id="a">--</td></tr>
@@ -76,6 +77,7 @@ async function poll(){
     if(!r.ok){document.getElementById('s').textContent='Session ended. Reconnect to the AP.';return;}
     const s=await r.json();
     document.getElementById('t').textContent=f(s.temp,2,' C');
+    document.getElementById('ck').textContent=s.clock||'--';
     document.getElementById('v').textContent=f(s.volts,2,' V');
     document.getElementById('a').textContent=f(s.amps,2,' A');
     document.getElementById('p').textContent=f(s.power,2,' W');
@@ -99,6 +101,7 @@ constexpr char kSystemPage[] = R"HTML(<!doctype html><html><head><meta charset='
 <table>
 <tr><td>lvcCut (V)</td><td><input id="lvcCut" inputmode="decimal" style='width:7em;' onchange="fix1(this)"></td></tr>
 <tr><td>lvcRestore (V)</td><td><input id="lvcRestore" inputmode="decimal" style='width:7em;' onchange="fix1(this)"></td></tr>
+<tr><td>AP timeout (min)</td><td><input id="apTimeoutMin" inputmode="numeric" style='width:7em;'></td></tr>
 </table>
 <div class='msg' id='m' style='display:none;'></div>
 <button type='button' class='btn bn' onclick='apply()'>Apply</button><button type='button' class='btn bn' onclick='location.href="/menu"'>Menu</button>
@@ -107,7 +110,7 @@ constexpr char kSystemPage[] = R"HTML(<!doctype html><html><head><meta charset='
 <button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=exit&back=system"'>Exit</button>
 </div></div>
 <script>
-const K=['lvcCut','lvcRestore'];
+const K=['lvcCut','lvcRestore','apTimeoutMin'];
 function show(t,ok){const m=document.getElementById('m');m.textContent=t;m.className='msg'+(ok?' ok':'');m.style.display='block';}
 // Rounds a typed battery voltage to 1 decimal. Text that is not a plain number is left for the server to reject.
 function fix1(e){const t=e.value.trim();if(t==='')return;const x=Number(t);if(isFinite(x))e.value=(Math.round(x*10)/10).toFixed(1);}
@@ -115,12 +118,12 @@ async function load(){
   try{const r=await fetch('/settings',{cache:'no-store'});
     if(!r.ok){show('Session ended. Reconnect to the AP.',false);return;}
     const s=await r.json();
-    for(const k of K){const v=s[k];document.getElementById(k).value=(typeof v==='number')?v.toFixed(1):v;}
+    for(const k of K){const v=s[k];document.getElementById(k).value=(typeof v==='number')?(k==='apTimeoutMin'?String(v):v.toFixed(1)):v;}
   }catch(e){show('Cannot reach the controller.',false);}
 }
 async function apply(){
   const b=new URLSearchParams();
-  for(const k of K){fix1(document.getElementById(k));b.append(k,document.getElementById(k).value);}
+  for(const k of K){const el=document.getElementById(k);if(k!=='apTimeoutMin')fix1(el);b.append(k,el.value);}
   try{const r=await fetch('/system/apply',{method:'POST',body:b});show(await r.text(),r.ok);
   }catch(e){show('Cannot reach the controller.',false);}
 }
@@ -202,7 +205,7 @@ load();poll();setInterval(poll,2000);
 </body></html>)HTML";
 
 // Clock page template (design 10.1). %s is the JS list of zone labels, built from the zone table.
-constexpr char kClockTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Clock</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Clock</h1><div class='bdy'>
+constexpr char kClockTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Clock</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}.btn:disabled{background:#cfcfcf;color:#777;cursor:not-allowed;}</style></head><body><div class='c'><h1>Clock</h1><div class='bdy'>
 <table>
 <tr><td>Controller time</td><td id="now">--</td></tr>
 </table>
@@ -212,10 +215,9 @@ constexpr char kClockTemplate[] = R"HTML(<!doctype html><html><head><meta charse
 </table>
 <div class='msg' id='nc' style='display:none;'>DS3231 not found. The date and time cannot be set.</div>
 <div class='msg' id='m' style='display:none;'></div>
-<div class='msg'>Times are local, in the saved time zone. The DS3231 keeps UTC. Set clock now writes the DS3231 at once and does not change the zone. Apply TZ stages a new zone; Save &amp; Exit keeps it.</div>
-<button type='button' class='btn bn' onclick='setClockNow()'>Set clock now</button>
+<div class='msg'>Times are local, in the selected time zone. The DS3231 keeps UTC. Sync from this device sets the clock and saves the time zone. Set Clock is enabled once you edit the date/time, and it sets the clock and saves the time zone. Changing the zone alone saves nothing.</div>
 <button type='button' class='btn bn' onclick='syncDevice()'>Sync from this device</button>
-<button type='button' class='btn bn' onclick='apply()'>Apply TZ</button>
+<button type='button' class='btn bn' id='setBtn' onclick='setClockNow()' disabled>Set Clock</button>
 <button type='button' class='btn bk' onclick='reloadFields()'>Reset to controller time</button>
 <button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </div></div>
@@ -224,8 +226,9 @@ const TZ=[%s];
 const sel=document.getElementById('tzIndex');
 const dt=document.getElementById('dt');
 TZ.forEach(function(n,i){const o=document.createElement('option');o.value=i;o.textContent=n;sel.appendChild(o);});
-dt.addEventListener('input',function(){dt.dataset.changed='1';});
-dt.addEventListener('change',function(){dt.dataset.changed='1';});
+const setBtn=document.getElementById('setBtn');
+dt.addEventListener('input',function(){dt.dataset.changed='1';setBtn.disabled=false;});
+dt.addEventListener('change',function(){dt.dataset.changed='1';setBtn.disabled=false;});
 function show(t,ok){const m=document.getElementById('m');m.textContent=t;m.className='msg'+(ok?' ok':'');m.style.display='block';}
 async function reloadFields(){
   try{const r=await fetch('/settings',{cache:'no-store'});
@@ -234,15 +237,9 @@ async function reloadFields(){
     sel.value=s.tzIndex;
     dt.value=s.clock?s.clock.replace(' ','T').slice(0,16):'';
     dt.dataset.changed='';
+    setBtn.disabled=true;
     dt.disabled=!s.clockPresent;
     document.getElementById('nc').style.display=s.clockPresent?'none':'block';
-  }catch(e){show('Cannot reach the controller.',false);}
-}
-async function apply(){
-  const b=new URLSearchParams();
-  b.append('tzIndex',sel.value);
-  try{const r=await fetch('/clock/apply',{method:'POST',body:b});
-    const t=await r.text();show(t,r.ok);
   }catch(e){show('Cannot reach the controller.',false);}
 }
 async function setClockNow(){
@@ -250,15 +247,17 @@ async function setClockNow(){
   if(dt.dataset.changed!=='1'){show('Change the date and time first.',false);return;}
   const b=new URLSearchParams();
   b.append('dt',dt.value);
+  b.append('tzIndex',sel.value);
   try{const r=await fetch('/clock/set',{method:'POST',body:b});
     const t=await r.text();show(t,r.ok);
-    if(r.ok)dt.dataset.changed='';
+    if(r.ok)reloadFields();
   }catch(e){show('Cannot reach the controller.',false);}
 }
 async function syncDevice(){
   if(dt.disabled){show('DS3231 not found. The date and time cannot be set.',false);return;}
   const b=new URLSearchParams();
   b.append('epoch',Math.floor(Date.now()/1000));
+  b.append('tzIndex',sel.value);
   try{const r=await fetch('/clock/sync',{method:'POST',body:b});
     const t=await r.text();show(t,r.ok);
     if(r.ok)reloadFields();
@@ -328,24 +327,29 @@ void addReading(Json& j, const char* key, bool valid, float value) {
 
 // Settings in the order the Temperature and Clock pages and the settings reply use.
 constexpr const char* kSettingKeys[] = {"minSet",     "maxSet", "lowHard", "highHard", "lvcCut",
-                                        "lvcRestore", "mode",   "manualOn", "tzIndex", "tempOffset"};
+                                        "lvcRestore", "mode",   "manualOn", "tzIndex", "tempOffset", "apTimeoutMin"};
 
 // Fields each form sends. The Temperature page and the System page are staged by their own apply.
 constexpr const char* kTempKeys[] = {"minSet", "maxSet", "lowHard", "highHard", "mode", "manualOn", "tempOffset"};
-constexpr const char* kSystemKeys[] = {"lvcCut", "lvcRestore"};
+constexpr const char* kSystemKeys[] = {"lvcCut", "lvcRestore", "apTimeoutMin"};
 
 // mode and manualOn are sent as text. The other settings are numbers.
 bool isTextKey(const char* key) { return strcmp(key, "mode") == 0 || strcmp(key, "manualOn") == 0; }
 
 // Writes null when the clock is not valid, so the page shows "not available".
-// The reading is UTC in the DS3231; the page and the status line show it in the running zone.
+// The reading is UTC in the DS3231; the page and the status line show it in the running zone,
+// followed by the zone name in effect (EST or EDT for Eastern, etc.).
 void addClock(Json& j, const app::Live& live) {
   if (!live.clockValid) {
     j.add("\"clock\":null,");
     return;
   }
-  const tzone::Civil t = local_time::toLocal(live.clockNow, tzone::load(live.settings.tzIndex));
-  j.add("\"clock\":\"%04d-%02d-%02d %02d:%02d:%02d\",", t.year, t.month, t.day, t.hour, t.minute, t.second);
+  bool dst = false;
+  const tzone::Civil t = local_time::toLocal(live.clockNow, tzone::load(live.settings.tzIndex), dst);
+  char abbr[8] = {};
+  if (!tzone::abbreviation(live.settings.tzIndex, dst, abbr, sizeof abbr)) abbr[0] = '\0';
+  j.add("\"clock\":\"%04d-%02d-%02d %02d:%02d:%02d%s%s\",", t.year, t.month, t.day, t.hour, t.minute,
+        t.second, abbr[0] != '\0' ? " " : "", abbr);
 }
 
 bool buildStatusJson(const app::Live& live, char* out, size_t cap) {
@@ -505,10 +509,6 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
     onRequest();
     if (requireLogin()) clockPage();
   });
-  server_.on("/clock/apply", HTTP_POST, [this] {
-    onRequest();
-    if (requireLoginApi()) clockApply();
-  });
   server_.on("/clock/set", HTTP_POST, [this] {
     onRequest();
     if (requireLoginApi()) clockSet();
@@ -588,9 +588,16 @@ void Portal::service(uint32_t nowMs) {
     exitPending_ = false;
     session_.close();
   }
+  if (exitPending_ && static_cast<int32_t>(nowMs - exitAtMs_) >= 0) {
+    exitPending_ = false;
+    session_.close();
+  }
   if (rebootPending_ && static_cast<int32_t>(nowMs - rebootAtMs_) >= 0) {
     ESP.restart();
   }
+
+  // Clients joining or leaving count as activity; the last one leaving closes the AP.
+  if (running_) session_.setStationCount(WiFi.softAPgetStationNum(), nowMs);
 
   if (session_.isOpen() && !running_) {
     start();
@@ -599,16 +606,13 @@ void Portal::service(uint32_t nowMs) {
   }
   if (!running_) return;
 
-  // A client joining counts as activity even before its first request.
-  const uint8_t stations = WiFi.softAPgetStationNum();
-  if (stations > lastStations_) session_.touch(nowMs);
-  lastStations_ = stations;
-
   dns_.processNextRequest();
   server_.handleClient();
 }
 
 void Portal::start() {
+  // The setting applies from this opening; a change saved while the AP is open waits for the next one.
+  session_.setInactivityMs(static_cast<uint32_t>(live_.settings.apTimeoutMin) * 60000u);
   WiFi.mode(WIFI_AP);
   const IPAddress ip(cfg::kApIp[0], cfg::kApIp[1], cfg::kApIp[2], cfg::kApIp[3]);
   WiFi.softAPConfig(ip, ip, IPAddress(255, 255, 255, 0));
@@ -621,7 +625,6 @@ void Portal::start() {
   dns_.start(cfg::kDnsPort, "*", ip);
   server_.begin();
   running_ = true;
-  lastStations_ = 0;
   // A pending exit or reboot belongs to the previous session and must not close this one.
   exitPending_ = false;
   rebootPending_ = false;
@@ -835,26 +838,45 @@ void Portal::clockPage() {
   sendPage(g_clockHtml);
 }
 
-// The time zone is a setting, so it is staged like the others. The DS3231 time is a hardware write,
-// so it is not staged: clockSet writes it at once.
-void Portal::clockApply() {
-  settings::Values cand = live_.settings;
+// Reads and checks the tzIndex field of a clock form against a copy of the saved settings. The
+// zone is saved only by saveZone, after the clock write, so nothing is written if any field fails.
+bool Portal::zoneFromForm(uint8_t& tz) {
   if (!server_.hasArg("tzIndex")) {
-    sendText(400, "Not applied: the time zone is missing from the form.");
-    return;
+    sendText(400, "Not set: the time zone is missing from the form.");
+    return false;
   }
+  settings::Values cand = live_.savedSettings;
   const settings::Error e = settings::setField(cand, "tzIndex", server_.arg("tzIndex").c_str());
   if (e != settings::Error::kNone) {
     char msg[160];
-    snprintf(msg, sizeof msg, "Not applied: %s", settings::errorText(e));
+    snprintf(msg, sizeof msg, "Not set: %s", settings::errorText(e));
     sendText(400, msg);
-    return;
+    return false;
   }
-  live_.stagedSettings.stage(cand);
-  sendText(200, "Applied. Use Save & Exit to keep the time zone.");
+  tz = cand.tzIndex;
+  return true;
 }
 
+// Saves the time zone to NVS. Based on the saved settings, so unsaved edits elsewhere are not written.
+// On success the live copies follow, and any waiting candidate takes the new zone.
+bool Portal::saveZone(uint8_t tz) {
+  settings::Values base = live_.savedSettings;
+  base.tzIndex = tz;
+  const settings::Error e = settings::save(store_, base);
+  if (e != settings::Error::kNone) {
+    Serial.printf("zone save failed: %s\n", settings::errorText(e));
+    return false;
+  }
+  live_.savedSettings = base;
+  live_.settings.tzIndex = tz;
+  live_.stagedSettings.amendTzIndex(tz);
+  return true;
+}
+
+// Local date and time in the chosen zone. Writes the DS3231 (UTC), then saves the zone.
 void Portal::clockSet() {
+  uint8_t tz = 0;
+  if (!zoneFromForm(tz)) return;
   clockset::LocalTime lt{};
   if (!clockset::parseLocal(server_.arg("dt").c_str(), lt)) {
     sendText(400, "Not set: the date or time is not valid (year 2024 to 2099).");
@@ -866,17 +888,21 @@ void Portal::clockSet() {
   }
   const tzone::Civil local{lt.year, lt.month, lt.day, lt.hour, lt.minute, lt.second};
   DateTime utc;
-  if (!local_time::fromLocal(local, tzone::load(live_.settings.tzIndex), utc)) {
+  if (!local_time::fromLocal(local, tzone::load(tz), utc)) {
     sendText(400, "Not set: that local time does not exist (clocks go forward in spring).");
     return;
   }
   clock_.set(utc);
-  Serial.printf("clock set from web: %04d-%02d-%02d %02d:%02d:%02d local\n", lt.year, lt.month, lt.day,
-                lt.hour, lt.minute, lt.second);
-  sendText(200, "Clock set now. The time zone is not changed.");
+  if (!saveZone(tz)) {
+    sendText(500, "Clock set, but the time zone could not be saved. Try again.");
+    return;
+  }
+  Serial.printf("clock set from web: %04d-%02d-%02d %02d:%02d:%02d local, zone %u\n", lt.year, lt.month,
+                lt.day, lt.hour, lt.minute, lt.second, static_cast<unsigned>(tz));
+  sendText(200, "Clock set and time zone saved.");
 }
 
-// Sets the DS3231 from the browser's UTC time. Hardware write, not staged, like clockSet.
+// Sets the DS3231 from the browser's UTC time, then saves the chosen zone.
 void Portal::clockSync() {
   const String text = server_.arg("epoch");
   char* end = nullptr;
@@ -885,13 +911,20 @@ void Portal::clockSync() {
     sendText(400, "Not synced: the device time is not valid.");
     return;
   }
+  uint8_t tz = 0;
+  if (!zoneFromForm(tz)) return;
   if (!clock_.present()) {
     sendText(400, "Not synced: the DS3231 clock was not found.");
     return;
   }
   clock_.set(DateTime(static_cast<uint32_t>(epoch)));
-  Serial.printf("clock synced from device: unix %lu UTC\n", static_cast<unsigned long>(epoch));
-  sendText(200, "Clock synced from this device (UTC). The time zone is not changed.");
+  if (!saveZone(tz)) {
+    sendText(500, "Clock synced, but the time zone could not be saved. Try again.");
+    return;
+  }
+  Serial.printf("clock synced from device: unix %lu UTC, zone %u\n", static_cast<unsigned long>(epoch),
+                static_cast<unsigned>(tz));
+  sendText(200, "Clock synced from this device and time zone saved.");
 }
 
 void Portal::factoryPage() {

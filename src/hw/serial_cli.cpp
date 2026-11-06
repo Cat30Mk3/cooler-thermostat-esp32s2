@@ -17,7 +17,8 @@ namespace serial_cli {
 namespace {
 
 constexpr const char* kKeyNames[] = {"minSet",  "maxSet",   "lowHard", "highHard", "lvcCut",
-                                     "lvcRestore", "mode", "manualOn", "tzIndex", "tempOffset"};
+                                     "lvcRestore", "mode", "manualOn", "tzIndex", "tempOffset",
+                                     "apTimeoutMin"};
 constexpr size_t kKeyCount = sizeof(kKeyNames) / sizeof(kKeyNames[0]);
 constexpr size_t kMaxTokens = 8;
 constexpr size_t kValueCap = 24;
@@ -43,8 +44,14 @@ bool parseFloat(const char* s, float& out) {
   return true;
 }
 
-void printTime(const tzone::Civil& t) {
-  Serial.printf("%04d-%02d-%02d %02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute, t.second);
+// Local time in the running zone, then the zone name in effect (EST or EDT for Eastern).
+void printLocal(const DateTime& utc, size_t tzIndex) {
+  bool dst = false;
+  const tzone::Civil t = local_time::toLocal(utc, tzone::load(tzIndex), dst);
+  char abbr[8] = {};
+  if (!tzone::abbreviation(tzIndex, dst, abbr, sizeof abbr)) abbr[0] = '\0';
+  Serial.printf("%04d-%02d-%02d %02d:%02d:%02d%s%s", t.year, t.month, t.day, t.hour, t.minute, t.second,
+                abbr[0] != '\0' ? " " : "", abbr);
 }
 
 void printLinear(const char* name, const calibration::Linear& c) {
@@ -62,25 +69,54 @@ void printPoint(const char* name, const app::CalPoint& p) {
 }
 
 void printHelp() {
-  Serial.println("help                      this list");
-  Serial.println("status                    one status line now");
-  Serial.println("get [key]                 show one or all settings (RAM)");
-  Serial.println("set <key> <value>         change one setting in RAM");
-  Serial.println("save                      store all settings in NVS (checked first)");
-  Serial.println("defaults                  reset settings in RAM to defaults (not saved)");
-  Serial.println("factory-reset             reset stored settings to defaults, asks for RESET");
-  Serial.println("cal show                  calibration constants and pending points");
-  Serial.println("cal volt1|volt2|amp1|amp2 <reference>   capture a point (nominal read now)");
-  Serial.println("cal fit                   compute gain and offset from two points");
-  Serial.println("cal save                  apply the fit and store calibration in NVS");
-  Serial.println("cal default               calibration to gain 1, offset 0 (run cal save to store)");
-  Serial.println("clock                     show local time (DS3231 holds UTC)");
-  Serial.println("clock set YYYY-MM-DD HH:MM:SS");
-  Serial.println("heap                      free heap, lowest since boot, largest free block");
+  Serial.println("Commands:");
+  Serial.println("  help                      this list");
+  Serial.println("  status                    one status line now (readings, alarms, clock and zone)");
+  Serial.println("  get [key]                 show one setting, or all of them (RAM values)");
+  Serial.println("  set <key> <value>         change one setting in RAM (run save to keep it)");
+  Serial.println("  save                      store all settings in NVS (checked first)");
+  Serial.println("  defaults                  reset settings in RAM to defaults (not saved)");
+  Serial.println("  factory-reset             reset stored settings to defaults; asks for RESET");
+  Serial.println("  clock                     show local time and zone (DS3231 holds UTC)");
+  Serial.println("  clock set YYYY-MM-DD HH:MM:SS   set the DS3231 from local time in the running zone");
+  Serial.println("  cal show                  calibration constants and pending points");
+  Serial.println("  cal volt1|volt2|amp1|amp2 <reference>   capture a point (nominal read now)");
+  Serial.println("  cal fit                   compute gain and offset from two points");
+  Serial.println("  cal save                  apply the fit and store calibration in NVS");
+  Serial.println("  cal default               calibration to gain 1, offset 0 (run cal save to store)");
+  Serial.println("  heap                      free heap, lowest since boot, largest free block");
 #ifdef TEST_BUILD
-  Serial.println("wdt-hang                  stop feeding the watchdog (TEST build)");
-  Serial.println("lvc-sim <volts>|off       simulate the 12 V reading for LVC (TEST build)");
+  Serial.println("  wdt-hang                  stop feeding the watchdog (TEST build)");
+  Serial.println("  lvc-sim <volts>|off       simulate the 12 V reading for LVC (TEST build)");
 #endif
+  Serial.println();
+  Serial.println("Settings keys (get / set; set takes a number unless noted):");
+  Serial.printf("  minSet       %.1f to %.1f C   cooling setpoint; at least 1 C above lowHard, below maxSet\n",
+                static_cast<double>(cfg::kSetpointMinC), static_cast<double>(cfg::kSetpointMaxC));
+  Serial.printf("  maxSet       %.1f to %.1f C   upper setpoint; at most 1 C below highHard, above minSet\n",
+                static_cast<double>(cfg::kSetpointMinC), static_cast<double>(cfg::kSetpointMaxC));
+  Serial.printf("  lowHard      %.1f to %.1f C   low temperature hard limit\n",
+                static_cast<double>(cfg::kLowHardMinC), static_cast<double>(cfg::kLowHardMaxC));
+  Serial.printf("  highHard     %.1f to %.1f C   high temperature hard limit\n",
+                static_cast<double>(cfg::kHighHardMinC), static_cast<double>(cfg::kHighHardMaxC));
+  Serial.printf("  lvcCut       %.1f to %.1f V   low-voltage cutout (warning outside %.1f to %.1f V)\n",
+                static_cast<double>(cfg::kLvcMinV), static_cast<double>(cfg::kLvcMaxV),
+                static_cast<double>(cfg::kLvcWarnMinV), static_cast<double>(cfg::kLvcWarnMaxV));
+  Serial.printf("  lvcRestore   %.1f to %.1f V   restore voltage; at least %.1f V above lvcCut\n",
+                static_cast<double>(cfg::kLvcMinV), static_cast<double>(cfg::kLvcRestoreMaxV),
+                static_cast<double>(cfg::kLvcRestoreAboveCutV));
+  Serial.println("  mode         AUTO | MANUAL       text; MANUAL uses manualOn instead of the setpoints");
+  Serial.println("  manualOn     ON | OFF           text; cooler state in MANUAL mode");
+  Serial.printf("  tempOffset   -%.1f to +%.1f C   temperature calibration offset\n",
+                static_cast<double>(cfg::kTempOffsetLimitC), static_cast<double>(cfg::kTempOffsetLimitC));
+  Serial.printf("  apTimeoutMin %d to %d min       AP closes after this long with no request (default %d)\n",
+                static_cast<int>(cfg::kApTimeoutMinMin), static_cast<int>(cfg::kApTimeoutMaxMin),
+                static_cast<int>(cfg::kApTimeoutDefaultMin));
+  Serial.println("  tzIndex      0 to 7            time zone (text labels below); DST applied by rule");
+  for (size_t i = 0; i <= cfg::kTzIndexMax; ++i) {
+    const tzone::Zone* z = tzone::zoneAt(i);
+    if (z != nullptr) Serial.printf("                 %u = %s\n", static_cast<unsigned>(i), z->label);
+  }
 }
 
 }  // namespace
@@ -366,7 +402,7 @@ void Console::cmdClock(char* tok[], size_t n) {
     return;
   }
   Serial.print("clock: ");
-  printTime(local_time::toLocal(t, zone));
+  printLocal(t, live_.settings.tzIndex);
   Serial.println(live_.clockValid ? "" : "  (INVALID: year before 2024, set the clock)");
 }
 
@@ -442,7 +478,7 @@ void printStatus(const app::Live& live) {
 
   Serial.print(" CLK=");
   if (live.clockValid) {
-    printTime(local_time::toLocal(live.clockNow, tzone::load(live.settings.tzIndex)));
+    printLocal(live.clockNow, live.settings.tzIndex);
   } else {
     Serial.print("INVALID");
   }
