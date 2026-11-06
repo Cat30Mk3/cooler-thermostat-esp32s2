@@ -66,6 +66,8 @@ struct Live {
   // Energy (Phase 3). Totals are flushed to NVS every kEnergyFlushS and on reset.
   energy::State energyTotals;
   uint32_t lastEnergyFlushS;  // uptime seconds of the last flush
+  uint32_t lastEnergyTickMs;  // uptime ms of the last integration step (measured dt)
+  bool energyTickSeen;        // false until the first step, which adds no energy
 
   // Test build only (serial commands wdt-hang and lvc-sim)
   bool wdtHang;

@@ -144,7 +144,14 @@ void runEnergy(uint32_t nowMs) {
       valid ? static_cast<uint32_t>(tzone::localDayIndex(static_cast<int64_t>(g_live.clockNow.unixtime()), zone))
             : 0u;
   const float powerW = g_live.volts * g_live.amps;
-  const float dtS = static_cast<float>(cfg::kEnergyPeriodMs) / 1000.0f;
+  // Measured elapsed time, so a late pass integrates the time it actually covered.
+  // Unsigned subtraction keeps this correct across the 2^32 ms wrap.
+  float dtS = 0.0f;
+  if (g_live.energyTickSeen) {
+    dtS = static_cast<float>(nowMs - g_live.lastEnergyTickMs) / 1000.0f;
+  }
+  g_live.lastEnergyTickMs = nowMs;
+  g_live.energyTickSeen = true;
   energy::tick(g_live.energyTotals, valid, dayIndex, g_live.coolerOn, powerW, dtS);
 
   if (g_live.energyTotals.writeNow || energy::flushDue(nowS, g_live.lastEnergyFlushS, cfg::kEnergyFlushS)) {

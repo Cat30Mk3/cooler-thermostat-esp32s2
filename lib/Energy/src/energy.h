@@ -27,7 +27,7 @@ struct State {
 // Zeroes all totals. The next valid tick sets the day.
 void init(State& s);
 
-// One integration step. dtS is the elapsed time in seconds (normally 1). powerW is the
+// One integration step. dtS is the measured elapsed time in seconds since the previous step.
 // measured 12 V feed power. Power below zero is clamped to zero. While clockValid is false,
 // nothing is added (totals pause, A29).
 void tick(State& s, bool clockValid, uint32_t dayIndex, bool cooling, float powerW, float dtS);
