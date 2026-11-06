@@ -412,12 +412,71 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 - Measured source: the total 12 V project feed (ACS712), including fan and electronics (A28).
 - Actual energy: accumulate `P × dt` once per second, using the latest 250 ms averaged ADC readings, in Wh, in pure `Energy` code (A32).
-- Days: today and yesterday are local calendar days, taken from the DS3231 date (D-92), so the time zone setting is not used. While the clock, the 12 V reading or the current reading is not valid, totals pause and the UI shows a warning (A29, D-92).
+- Days: today and yesterday are local calendar days. The local date comes from the UTC clock converted with the time zone rules in 10.1 (proposed, supersedes the DS3231-local-date rule in D-92). While the clock, the 12 V reading or the current reading is not valid, totals pause and the UI shows a warning (A29, D-92). A 23 h or 25 h local day (DST change) is still one local day and nothing is cleared.
 - Theoretical no-control energy: the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power (A19, Q6). Until the first measured ON sample, a nominal 45.6 W (3.8 A × 12 V, config constant) is used (A30, approved by user).
 - Display: tabular, with Wh below 1 kWh and kWh at 1 kWh and above (A31). Layout pending a draft (see section 11.2 style).
 - Concept origin: the Today / Yesterday / Continuous meters follow the Tasmota energy meters. The theoretical no-control energy is the user's own concept, with no external reference.
 - Resets: today, yesterday, continuous. Each with confirmation. A reset clears both the actual and the theoretical totals for that period (requirements section 14).
 - Persistence: with the 10-minute flush (decided, Q5, A18). A power cut loses at most 10 minutes (N3-07).
+
+### 10.1 Time base and time zones (proposed, awaiting approval)
+
+Why: the DS3231 holds local wall-clock time, so a DST change repeats or skips an hour. Logs, energy days and the sync button all need one unambiguous time.
+
+- **Storage:** the DS3231 holds UTC. All logged times and energy timestamps are UTC.
+- **Display and day boundaries:** local time = UTC + the zone's offset for that instant. Local midnight is used for energy days.
+- **Entry:** the user types local time. The firmware converts it to UTC using the selected zone and writes the DS3231. The DS3231 is set to UTC once, after the flash, by the sync button (10.1.4).
+- **Ambiguous and missing local times:** on the fall-back repeat, the first occurrence is used. A time in the spring-forward gap is rejected with a message, so the user re-enters it.
+- **Zone naming (user decision):** the name encodes the abbreviation and the offset from UTC in hours. `MST7MDT` is a pair of names with a standard offset of 7 h and a DST rule. `CST6` is Central standard time, a fixed offset of 6 h, no DST. `CDT6` is a fixed UTC-6 offset with the applicable fixed daylight offset, so the name carries the offset and no seasonal change.
+- **Rules are data:** each zone is one row in a table: label, POSIX TZ string (for example `EST5EDT,M3.2.0,M11.1.0`, or `CST6` for fixed). Adding or changing a zone is a table edit with no logic change. The table lives in a pure `lib/TimeZone` module with native tests.
+
+#### 10.1.1 Zone table (user's list; rules may need correction, the structure does not)
+
+| Index | Label | POSIX string | Type |
+|---|---|---|---|
+| 0 | UTC | `UTC0` | fixed |
+| 1 | Newfoundland | `NST3:30NDT2:30,M3.2.0,M11.1.0` | DST |
+| 2 | Atlantic | `AST4ADT,M3.2.0,M11.1.0` | DST |
+| 3 | Eastern | `EST5EDT,M3.2.0,M11.1.0` | DST |
+| 4 | Central, Manitoba and NW Ontario (year-round CDT, UTC-5) | `CDT5` | fixed |
+| 5 | Central, Saskatchewan (CST, UTC-6) | `CST6` | fixed |
+| 6 | Mountain, Alberta and NWT (year-round MDT, UTC-6) | `MDT6` | fixed |
+| 7 | Pacific, BC and Yukon (year-round MDT, UTC-7) | `MDT7` | fixed |
+
+Notes:
+- The index order changes the default index (`kTzIndexDefault`), so keep it stable once in NVS. New zones are appended.
+- Fixed zones have no DST. The POSIX form is required to give the offset.
+- Seasonal Mountain and Pacific (`MST7MDT`, `PST8PDT`) are not in the list. Adding them is a table edit.
+
+#### 10.1.2 Conversion (pure, native-tested)
+
+- `localToUtc(localFields, zone)`: rejects the spring-forward gap, takes the first occurrence on fall-back.
+- `utcToLocal(epoch, zone)`: returns local fields and the DST flag.
+- `dayStartUtc(localDate, zone)`: UTC epoch of local midnight for energy day rollover. Used for day indices.
+- Rules are checked with the native tests (N3-11 onward) for both transitions in a DST zone, a fixed zone, and the Newfoundland half-hour.
+
+#### 10.1.3 Entry points that change
+
+- Clock page (`/clock`), `/clock/set`, and the serial clock set: the user types local time, the firmware converts to UTC on write.
+- Clock page and `printTime`: show local time with the zone label.
+- Energy day index: from the UTC epoch through `utcToLocal`.
+- Log records (phase 4): store UTC epoch seconds.
+
+#### 10.1.4 iPhone sync button (new, proposed)
+
+- The clock page gets **Sync from this device**. The browser sends its current time as a UTC epoch (JavaScript `Date.now()/1000`), and the firmware sets the DS3231 to it. No conversion is needed, since the device clock is already UTC.
+- It is a hardware action like **Set clock now**: written at once, not staged, not stored in NVS.
+- Reject a value before 2024-01-01 or after 2099-12-31 (as in risk 22).
+- Used once after flashing to set the UTC clock, and after any power or RTC fault.
+
+#### 10.1.5 Risks (new)
+
+| # | Risk | Mitigation |
+|---|---|---|
+| T1 | Wrong zone rules or a new Canadian change | Rules are data, one row each. Verify against the current source before each release. Zone index is stable once in NVS. |
+| T2 | Local entry in the gap or on the repeat hour | Gap rejected with a message. Repeat uses the first occurrence and is stated on the page. |
+| T3 | Old local-time DS3231 value kept after the change | One-time re-set via the sync button after flashing (10.1.4). Clock page shows the UTC value and local value so the user can check. |
+| T4 | Energy day on a 23 h or 25 h day | Day index from the converted local date. Totals are not cleared at the change. Tested natively (N3 energy DST tests). |
 
 ---
 
