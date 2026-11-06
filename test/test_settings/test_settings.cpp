@@ -212,7 +212,7 @@ void test_n1_21_save_then_load_round_trips(void) {
 
   FakeStore store;
   assertError(Error::kNone, settings::save(store, v));
-  TEST_ASSERT_EQUAL_UINT(10u, store.count());
+  TEST_ASSERT_EQUAL_UINT(11u, store.count());
 
   settings::Values back = settings::defaults();
   TEST_ASSERT_FALSE(settings::load(store, back));
@@ -304,13 +304,37 @@ void test_b2_15_lvc_cut_warning_band(void) {
   TEST_ASSERT_TRUE(settings::lvcCutWarning(12.1f));
 }
 
+void test_apTimeout_default_and_range_bounds(void) {
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_EQUAL_UINT8(60, v.apTimeoutMin);
+  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "1"));
+  TEST_ASSERT_EQUAL_UINT8(1, v.apTimeoutMin);
+  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "240"));
+  TEST_ASSERT_EQUAL_UINT8(240, v.apTimeoutMin);
+  assertError(Error::kRangeApTimeout, settings::applyKey(v, "apTimeoutMin", "0"));
+  assertError(Error::kRangeApTimeout, settings::applyKey(v, "apTimeoutMin", "241"));
+  assertError(Error::kParse, settings::applyKey(v, "apTimeoutMin", "ten"));
+  TEST_ASSERT_EQUAL_UINT8(240, v.apTimeoutMin);
+}
+
+void test_apTimeout_saves_and_loads_back(void) {
+  FakeStore store;
+  settings::Values v = settings::defaults();
+  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "5"));
+  assertError(Error::kNone, settings::save(store, v));
+  settings::Values back{};
+  settings::load(store, back);
+  TEST_ASSERT_EQUAL_UINT8(5, back.apTimeoutMin);
+}
+
 void test_b2_15_count_differences_uses_stored_text(void) {
   settings::Values a = settings::defaults();
   settings::Values b = settings::defaults();
   TEST_ASSERT_EQUAL(0u, settings::countDifferences(a, b));
   b.minSetC = 3.5f;
   b.tzIndex = 4;
-  TEST_ASSERT_EQUAL(2u, settings::countDifferences(a, b));
+  b.apTimeoutMin = 10;
+  TEST_ASSERT_EQUAL(3u, settings::countDifferences(a, b));
 }
 
 void test_b2_15_staged_candidate_is_taken_once(void) {
@@ -355,6 +379,23 @@ void test_b2_17_valid_set_takes_effect_at_next_pass_only(void) {
   TEST_ASSERT_FALSE(staged.takeStaged(active));
 }
 
+void test_staged_tz_amend_changes_only_pending_zone(void) {
+  settings::Staged staged;
+  settings::Values out = settings::defaults();
+  // Nothing pending: amend is a no-op.
+  staged.amendTzIndex(5);
+  TEST_ASSERT_FALSE(staged.takeStaged(out));
+  TEST_ASSERT_EQUAL_UINT8(3, out.tzIndex);
+
+  settings::Values cand = settings::defaults();
+  cand.maxSetC = 6.0f;
+  staged.stage(cand);
+  staged.amendTzIndex(5);
+  TEST_ASSERT_TRUE(staged.takeStaged(out));
+  TEST_ASSERT_EQUAL_UINT8(5, out.tzIndex);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, out.maxSetC);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_defaults_match_design_and_pass_check);
@@ -382,5 +423,8 @@ int main(void) {
   RUN_TEST(test_n1_21_bad_bytes_fall_back_to_default_and_warn);
   RUN_TEST(test_n1_21_cross_rule_failure_on_load_resets_six_limit_keys);
   RUN_TEST(test_error_text_is_available_for_every_code);
+  RUN_TEST(test_apTimeout_default_and_range_bounds);
+  RUN_TEST(test_apTimeout_saves_and_loads_back);
+  RUN_TEST(test_staged_tz_amend_changes_only_pending_zone);
   return UNITY_END();
 }

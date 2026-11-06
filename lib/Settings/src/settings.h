@@ -16,6 +16,7 @@ struct Values {
   float lvcRestoreV;
   float tempOffsetC;
   uint8_t tzIndex;
+  uint8_t apTimeoutMin;  // AP closes after this many minutes with no request
   bool manualMode;  // false = AUTO, true = MANUAL
   bool manualOn;
 };
@@ -41,6 +42,7 @@ enum class Error : uint8_t {
   kRangeLvcRestore,
   kRangeTzIndex,
   kRangeTempOffset,
+  kRangeApTimeout,
   kMinSetVsLowHard,
   kMaxSetVsHighHard,
   kMaxSetVsMinSet,
@@ -64,7 +66,7 @@ Error setField(Values& v, const char* key, const char* text);
 // True when lvcCut is outside the 11.0-12.0 V band (a warning, not a rejection).
 bool lvcCutWarning(float lvcCutV);
 
-// Number of the ten stored settings whose formatted text differs between a and b.
+// Number of the eleven stored settings whose formatted text differs between a and b.
 size_t countDifferences(const Values& a, const Values& b);
 
 // One pending candidate, handed from the portal to the control loop. The loop takes it
@@ -73,6 +75,8 @@ class Staged {
  public:
   void stage(const Values& v);
   bool takeStaged(Values& out);
+  // Changes the zone of a pending candidate only, so a zone saved elsewhere is not reverted later.
+  void amendTzIndex(uint8_t tzIndex);
 
  private:
   Values value_{};

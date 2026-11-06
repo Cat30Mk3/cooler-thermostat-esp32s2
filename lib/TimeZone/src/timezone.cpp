@@ -22,6 +22,27 @@ constexpr size_t kZoneCount = sizeof(kZones) / sizeof(kZones[0]);
 static_assert(kZoneCount == static_cast<size_t>(cfg::kTzIndexMax) + 1,
               "zone table size must match cfg::kTzIndexMax + 1");
 
+constexpr size_t kAbbrevCap = 8;
+
+bool isLetter(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
+
+// Reads a zone name at p: letters, or <...> for names with other characters. Advances p.
+bool copyName(const char*& p, char* out, size_t cap) {
+  size_t n = 0;
+  const bool bracketed = (*p == '<');
+  if (bracketed) ++p;
+  while (*p != '\0' && (bracketed ? *p != '>' : isLetter(*p))) {
+    if (n + 1 >= cap) return false;
+    out[n++] = *p++;
+  }
+  if (bracketed) {
+    if (*p != '>') return false;
+    ++p;
+  }
+  out[n] = '\0';
+  return n > 0;
+}
+
 int64_t floorDiv(int64_t a, int64_t b) {
   int64_t q = a / b;
   if ((a % b != 0) && ((a < 0) != (b < 0))) --q;
@@ -154,6 +175,27 @@ Parsed utcParsed() {
 size_t zoneCount() { return kZoneCount; }
 
 const Zone* zoneAt(size_t index) { return index < kZoneCount ? &kZones[index] : nullptr; }
+
+bool abbreviation(size_t index, bool dst, char* out, size_t cap) {
+  const Zone* z = zoneAt(index);
+  if (z == nullptr || out == nullptr) return false;
+  const char* p = z->posix;
+  char stdName[kAbbrevCap] = {};
+  char dstName[kAbbrevCap] = {};
+  if (!copyName(p, stdName, sizeof stdName)) return false;
+  while (*p == '+' || *p == '-' || *p == ':' || (*p >= '0' && *p <= '9')) ++p;
+  bool useDst = false;
+  if (dst && (*p == '<' || isLetter(*p))) {
+    if (!copyName(p, dstName, sizeof dstName)) return false;
+    useDst = true;
+  }
+  const char* chosen = useDst ? dstName : stdName;
+  size_t n = 0;
+  while (chosen[n] != '\0') ++n;
+  if (n + 1 > cap) return false;
+  for (size_t i = 0; i <= n; ++i) out[i] = chosen[i];
+  return true;
+}
 
 Parsed parse(const char* posix) {
   Parsed r = utcParsed();

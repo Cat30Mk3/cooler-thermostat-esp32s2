@@ -22,13 +22,14 @@ enum class Field : uint8_t {
   kManualOn,
   kTzIndex,
   kTempOffset,
+  kApTimeout,
   kCount
 };
 
 constexpr size_t kFieldCount = static_cast<size_t>(Field::kCount);
 constexpr const char* kKeys[kFieldCount] = {
     "minSet", "maxSet", "lowHard", "highHard", "lvcCut",
-    "lvcRestore", "mode", "manualOn", "tzIndex", "tempOffset"};
+    "lvcRestore", "mode", "manualOn", "tzIndex", "tempOffset", "apTimeoutMin"};
 
 // Fields reset together when a cross-rule check fails on load.
 constexpr Field kLimitFields[] = {Field::kMinSet,  Field::kMaxSet,    Field::kLowHard,
@@ -104,6 +105,7 @@ bool parseField(Values& v, Field f, const char* text) {
       return parseRounded(text, v.tempOffsetC, -cfg::kTempOffsetLimitC, cfg::kTempOffsetLimitC,
                           cfg::kTempEntryStepC);
     case Field::kTzIndex: return parseUint8(text, v.tzIndex);
+    case Field::kApTimeout: return parseUint8(text, v.apTimeoutMin);
     case Field::kMode:
       if (strcmp(text, "AUTO") == 0) { v.manualMode = false; return true; }
       if (strcmp(text, "MANUAL") == 0) { v.manualMode = true; return true; }
@@ -138,6 +140,10 @@ Error checkField(const Values& v, Field f) {
                                                                          : Error::kRangeLvcRestore;
     case Field::kTzIndex:
       return v.tzIndex <= cfg::kTzIndexMax ? Error::kNone : Error::kRangeTzIndex;
+    case Field::kApTimeout:
+      return v.apTimeoutMin >= cfg::kApTimeoutMinMin && v.apTimeoutMin <= cfg::kApTimeoutMaxMin
+                 ? Error::kNone
+                 : Error::kRangeApTimeout;
     case Field::kTempOffset:
       return inRange(v.tempOffsetC, -cfg::kTempOffsetLimitC, cfg::kTempOffsetLimitC)
                  ? Error::kNone
@@ -177,6 +183,7 @@ void copyField(Values& dst, const Values& src, Field f) {
     case Field::kMode: dst.manualMode = src.manualMode; break;
     case Field::kManualOn: dst.manualOn = src.manualOn; break;
     case Field::kTzIndex: dst.tzIndex = src.tzIndex; break;
+    case Field::kApTimeout: dst.apTimeoutMin = src.apTimeoutMin; break;
     case Field::kTempOffset: dst.tempOffsetC = src.tempOffsetC; break;
     case Field::kCount: break;
   }
@@ -194,6 +201,7 @@ bool formatValue(const Values& v, Field f, char* buf, size_t cap) {
     case Field::kMode: n = snprintf(buf, cap, "%s", v.manualMode ? "MANUAL" : "AUTO"); break;
     case Field::kManualOn: n = snprintf(buf, cap, "%s", v.manualOn ? "ON" : "OFF"); break;
     case Field::kTzIndex: n = snprintf(buf, cap, "%u", static_cast<unsigned>(v.tzIndex)); break;
+    case Field::kApTimeout: n = snprintf(buf, cap, "%u", static_cast<unsigned>(v.apTimeoutMin)); break;
     case Field::kTempOffset: n = snprintf(buf, cap, "%.2f", v.tempOffsetC); break;
     case Field::kCount: break;
   }
@@ -215,6 +223,7 @@ const char* errorText(Error e) {
     case Error::kRangeLvcRestore: return "lvcRestore out of range";
     case Error::kRangeTzIndex: return "tzIndex out of range";
     case Error::kRangeTempOffset: return "tempOffset out of range";
+    case Error::kRangeApTimeout: return "apTimeoutMin out of range";
     case Error::kMinSetVsLowHard: return "minSet must be at least lowHard + 1.0";
     case Error::kMaxSetVsHighHard: return "maxSet must be at most highHard - 1.0";
     case Error::kMaxSetVsMinSet: return "maxSet must be at least minSet + 1.0";
@@ -234,6 +243,7 @@ Values defaults() {
   v.lvcRestoreV = cfg::kLvcRestoreDefaultV;
   v.tempOffsetC = cfg::kTempOffsetDefaultC;
   v.tzIndex = cfg::kTzIndexDefault;
+  v.apTimeoutMin = cfg::kApTimeoutDefaultMin;
   v.manualMode = false;
   v.manualOn = false;
   return v;
@@ -294,6 +304,10 @@ bool Staged::takeStaged(Values& out) {
   out = value_;
   pending_ = false;
   return true;
+}
+
+void Staged::amendTzIndex(uint8_t tzIndex) {
+  if (pending_) value_.tzIndex = tzIndex;
 }
 
 bool formatField(const Values& v, const char* key, char* buf, size_t cap) {

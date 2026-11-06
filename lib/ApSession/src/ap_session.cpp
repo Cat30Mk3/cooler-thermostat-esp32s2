@@ -20,6 +20,7 @@ void Session::pressButton(uint32_t nowMs) {
   state_ = State::kWaitingClient;
   sinceMs_ = nowMs;
   loggedIn_ = false;
+  stations_ = 0;
 }
 
 void Session::touch(uint32_t nowMs) {
@@ -28,9 +29,18 @@ void Session::touch(uint32_t nowMs) {
   sinceMs_ = nowMs;
 }
 
+void Session::setStationCount(uint8_t stations, uint32_t nowMs) {
+  if (state_ != State::kClosed) {
+    if (stations > stations_) touch(nowMs);
+    if (stations == 0 && stations_ > 0) close();
+  }
+  stations_ = stations;
+}
+
 void Session::close() {
   state_ = State::kClosed;
   loggedIn_ = false;
+  stations_ = 0;
 }
 
 bool Session::tick(uint32_t nowMs) {
@@ -38,7 +48,7 @@ bool Session::tick(uint32_t nowMs) {
     close();
     return true;
   }
-  if (state_ == State::kConnected && elapsedMs(nowMs, sinceMs_) >= cfg::kApInactivityMs) {
+  if (state_ == State::kConnected && elapsedMs(nowMs, sinceMs_) >= inactivityMs_) {
     close();
     return true;
   }

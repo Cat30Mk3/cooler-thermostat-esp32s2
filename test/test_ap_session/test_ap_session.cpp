@@ -1,5 +1,5 @@
 // AP session rules (design section 11.1): open on button, 30 s for a first client,
-// 5 min inactivity, PIN login that keeps the AP open on a wrong entry.
+// inactivity timeout from the last touch (persisted setting, default 60 min), PIN login that keeps the AP open on a wrong entry.
 #include <stdint.h>
 #include <unity.h>
 
@@ -50,7 +50,22 @@ void test_client_extends_to_inactivity_limit(void) {
   // Well past the 30 s wait, but still inside the inactivity window from the touch.
   TEST_ASSERT_FALSE(s.tick(cfg::kApWaitClientMs + 10000u));
   TEST_ASSERT_TRUE(s.isOpen());
-  TEST_ASSERT_TRUE(s.tick(10000u + cfg::kApInactivityMs));
+  TEST_ASSERT_TRUE(s.tick(10000u + s.inactivityMs()));
+  TEST_ASSERT_FALSE(s.isOpen());
+}
+
+void test_default_inactivity_is_sixty_minutes(void) {
+  Session s;
+  TEST_ASSERT_EQUAL_UINT32(60u * 60000u, s.inactivityMs());
+}
+
+void test_configured_inactivity_is_used(void) {
+  Session s;
+  s.setInactivityMs(5u * 60000u);
+  s.pressButton(0);
+  s.touch(1000);
+  TEST_ASSERT_FALSE(s.tick(1000u + 5u * 60000u - 1u));
+  TEST_ASSERT_TRUE(s.tick(1000u + 5u * 60000u));
   TEST_ASSERT_FALSE(s.isOpen());
 }
 
@@ -58,8 +73,8 @@ void test_request_resets_inactivity_timer(void) {
   Session s;
   s.pressButton(0);
   s.touch(5000);
-  s.touch(5000 + cfg::kApInactivityMs - 1000u);
-  TEST_ASSERT_FALSE(s.tick(5000 + cfg::kApInactivityMs + 1000u));
+  s.touch(5000 + s.inactivityMs() - 1000u);
+  TEST_ASSERT_FALSE(s.tick(5000 + s.inactivityMs() + 1000u));
   TEST_ASSERT_TRUE(s.isOpen());
 }
 
@@ -67,6 +82,41 @@ void test_touch_while_closed_does_nothing(void) {
   Session s;
   s.touch(100);
   TEST_ASSERT_FALSE(s.isOpen());
+}
+
+void test_last_client_leaving_closes_ap(void) {
+  Session s;
+  s.pressButton(0);
+  s.setStationCount(1, 1000);
+  TEST_ASSERT_EQUAL(State::kConnected, s.state());
+  s.setStationCount(0, 2000);
+  TEST_ASSERT_FALSE(s.isOpen());
+  TEST_ASSERT_FALSE(s.loggedIn());
+}
+
+void test_one_of_two_clients_leaving_keeps_ap(void) {
+  Session s;
+  s.pressButton(0);
+  s.setStationCount(2, 1000);
+  s.setStationCount(1, 2000);
+  TEST_ASSERT_TRUE(s.isOpen());
+}
+
+void test_client_arriving_resets_timer(void) {
+  Session s;
+  s.pressButton(0);
+  s.setStationCount(1, 5000);
+  s.setStationCount(2, 5000 + s.inactivityMs() - 1000u);
+  TEST_ASSERT_FALSE(s.tick(5000 + s.inactivityMs() + 1000u));
+  TEST_ASSERT_TRUE(s.isOpen());
+}
+
+void test_no_client_ever_still_uses_wait_time(void) {
+  Session s;
+  s.pressButton(0);
+  s.setStationCount(0, 1000);
+  TEST_ASSERT_EQUAL(State::kWaitingClient, s.state());
+  TEST_ASSERT_TRUE(s.tick(cfg::kApWaitClientMs));
 }
 
 void test_close_clears_login(void) {
@@ -141,8 +191,14 @@ int main(void) {
   RUN_TEST(test_no_client_closes_after_wait_time);
   RUN_TEST(test_button_while_open_does_not_restart_wait);
   RUN_TEST(test_client_extends_to_inactivity_limit);
+  RUN_TEST(test_default_inactivity_is_sixty_minutes);
+  RUN_TEST(test_configured_inactivity_is_used);
   RUN_TEST(test_request_resets_inactivity_timer);
   RUN_TEST(test_touch_while_closed_does_nothing);
+  RUN_TEST(test_last_client_leaving_closes_ap);
+  RUN_TEST(test_one_of_two_clients_leaving_keeps_ap);
+  RUN_TEST(test_client_arriving_resets_timer);
+  RUN_TEST(test_no_client_ever_still_uses_wait_time);
   RUN_TEST(test_close_clears_login);
   RUN_TEST(test_correct_pin_logs_in);
   RUN_TEST(test_wrong_pin_keeps_ap_open_and_logged_out);

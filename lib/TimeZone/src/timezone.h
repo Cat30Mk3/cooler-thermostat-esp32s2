@@ -19,6 +19,11 @@ size_t zoneCount();
 // Zone at index, or nullptr when index is out of range.
 const Zone* zoneAt(size_t index);
 
+// Zone name in effect, e.g. "EST" or "EDT" for Eastern (dst picks the daylight name; fixed zones
+// always give their one name). Writes a NUL-terminated name to out. False if the index is out of
+// range or the name does not fit in cap.
+bool abbreviation(size_t index, bool dst, char* out, size_t cap);
+
 // Mm.w.d rule for a DST change. timeS is the local change time in seconds after midnight.
 struct Rule {
   uint8_t month;    // 1-12

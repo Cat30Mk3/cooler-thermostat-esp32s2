@@ -219,8 +219,30 @@ void test_daysFromCivil_known_dates(void) {
   TEST_ASSERT_EQUAL_INT(1, d);
 }
 
+void test_abbreviation_follows_dst(void) {
+  char out[8];
+  TEST_ASSERT_TRUE(tzone::abbreviation(3, false, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("EST", out);
+  TEST_ASSERT_TRUE(tzone::abbreviation(3, true, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("EDT", out);
+  TEST_ASSERT_TRUE(tzone::abbreviation(1, true, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("NDT", out);
+}
+
+void test_abbreviation_fixed_zones_and_bounds(void) {
+  char out[8];
+  TEST_ASSERT_TRUE(tzone::abbreviation(0, false, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("UTC", out);
+  TEST_ASSERT_TRUE(tzone::abbreviation(4, true, out, sizeof out));
+  TEST_ASSERT_EQUAL_STRING("CDT", out);
+  TEST_ASSERT_FALSE(tzone::abbreviation(tzone::zoneCount(), false, out, sizeof out));
+  TEST_ASSERT_FALSE(tzone::abbreviation(3, true, out, 3));
+}
+
 int main(void) {
   UNITY_BEGIN();
+  RUN_TEST(test_abbreviation_follows_dst);
+  RUN_TEST(test_abbreviation_fixed_zones_and_bounds);
   RUN_TEST(test_n3_11_fixed_zones_have_no_dst_shift);
   RUN_TEST(test_n3_12_utc_zone_local_equals_utc);
   RUN_TEST(test_n3_13_eastern_spring_forward_both_sides);
