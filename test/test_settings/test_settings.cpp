@@ -70,7 +70,7 @@ void test_defaults_match_design_and_pass_check(void) {
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 11.5f, d.lvcCutV);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.5f, d.lvcRestoreV);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, d.tempOffsetC);
-  TEST_ASSERT_EQUAL_UINT8(1, d.tzIndex);
+  TEST_ASSERT_EQUAL_UINT8(3, d.tzIndex);
   TEST_ASSERT_FALSE(d.manualMode);
   TEST_ASSERT_FALSE(d.manualOn);
 }
@@ -83,7 +83,7 @@ void test_n1_21_each_range_rule_rejected_on_apply(void) {
   assertError(Error::kRangeHighHard, settings::applyKey(v, "highHard", "11"));
   assertError(Error::kRangeLvcCut, settings::applyKey(v, "lvcCut", "9.5"));
   assertError(Error::kRangeLvcRestore, settings::applyKey(v, "lvcRestore", "14.6"));
-  assertError(Error::kRangeTzIndex, settings::applyKey(v, "tzIndex", "6"));
+  assertError(Error::kRangeTzIndex, settings::applyKey(v, "tzIndex", "8"));
   assertError(Error::kRangeTempOffset, settings::applyKey(v, "tempOffset", "3.5"));
   TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "0.15") == Error::kNone);
   TEST_ASSERT_TRUE(settings::applyKey(v, "tempOffset", "-3.0") == Error::kNone);
@@ -233,7 +233,7 @@ void test_n1_21_missing_keys_use_defaults_silently(void) {
   settings::Values out = settings::defaults();
   TEST_ASSERT_FALSE(settings::load(store, out));
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.0f, out.minSetC);
-  TEST_ASSERT_EQUAL_UINT8(1, out.tzIndex);
+  TEST_ASSERT_EQUAL_UINT8(3, out.tzIndex);
 }
 
 void test_n1_21_bad_bytes_fall_back_to_default_and_warn(void) {

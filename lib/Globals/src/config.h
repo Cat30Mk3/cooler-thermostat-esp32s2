@@ -55,6 +55,8 @@ constexpr uint32_t kEnergyFlushS = 600;           // NVS flush interval, 10 min 
 constexpr const char* kEnergyNvsKey = "energy";   // one text record, see energy::encode
 constexpr size_t kEnergyRecordCap = 256;          // buffer for the energy record text
 constexpr int kClockMaxYear = 2099;
+constexpr uint32_t kClockSyncMinUnix = 1704067200u;  // 2024-01-01 00:00 UTC, device sync range
+constexpr uint32_t kClockSyncMaxUnix = 4102444800u;  // 2100-01-01 00:00 UTC, device sync range
 
 // ---- Control (design section 4) ---------------------------------------------
 constexpr uint32_t kLvcDebounceS = 10;            // trip and restore debounce
@@ -69,8 +71,8 @@ constexpr float kLowHardDefaultC = 1.0f;
 constexpr float kHighHardDefaultC = 6.0f;
 constexpr float kLvcCutDefaultV = 11.5f;
 constexpr float kLvcRestoreDefaultV = 12.5f;
-constexpr uint8_t kTzIndexDefault = 1;           // Eastern, as in the matrix clock project
-constexpr uint8_t kTzIndexMax = 5;               // matrix clock table has 6 entries (0-5)
+constexpr uint8_t kTzIndexDefault = 3;           // Eastern (lib/TimeZone zone table)
+constexpr uint8_t kTzIndexMax = 7;               // zone table has 8 entries (0-7), design 10.1.1
 constexpr float kTempOffsetDefaultC = 0.0f;
 constexpr float kTempOffsetLimitC = 3.0f;        // +/- limit
 constexpr float kTempEntryStepC = 0.01f;         // typed temperature entries are rounded to this step

@@ -9,7 +9,9 @@
 #include "calibration.h"
 #include "config.h"
 #include "faults.h"
+#include "local_time.h"
 #include "settings.h"
+#include "timezone.h"
 
 namespace serial_cli {
 namespace {
@@ -41,10 +43,8 @@ bool parseFloat(const char* s, float& out) {
   return true;
 }
 
-void printTime(const DateTime& t) {
-  Serial.printf("%04d-%02d-%02d %02d:%02d:%02d", static_cast<int>(t.year()), static_cast<int>(t.month()),
-                static_cast<int>(t.day()), static_cast<int>(t.hour()), static_cast<int>(t.minute()),
-                static_cast<int>(t.second()));
+void printTime(const tzone::Civil& t) {
+  Serial.printf("%04d-%02d-%02d %02d:%02d:%02d", t.year, t.month, t.day, t.hour, t.minute, t.second);
 }
 
 void printLinear(const char* name, const calibration::Linear& c) {
@@ -74,7 +74,7 @@ void printHelp() {
   Serial.println("cal fit                   compute gain and offset from two points");
   Serial.println("cal save                  apply the fit and store calibration in NVS");
   Serial.println("cal default               calibration to gain 1, offset 0 (run cal save to store)");
-  Serial.println("clock                     show DS3231 time");
+  Serial.println("clock                     show local time (DS3231 holds UTC)");
   Serial.println("clock set YYYY-MM-DD HH:MM:SS");
   Serial.println("heap                      free heap, lowest since boot, largest free block");
 #ifdef TEST_BUILD
@@ -324,18 +324,21 @@ void Console::cmdCal(char* tok[], size_t n) {
 }
 
 void Console::cmdClock(char* tok[], size_t n) {
+  const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
   if (n >= 2 && strcmp(tok[1], "set") == 0) {
     if (n < 4) {
-      Serial.println("usage: clock set YYYY-MM-DD HH:MM:SS");
+      Serial.println("usage: clock set YYYY-MM-DD HH:MM:SS (local time)");
       return;
     }
-    int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0;
-    if (sscanf(tok[2], "%d-%d-%d", &y, &mo, &d) != 3 || sscanf(tok[3], "%d:%d:%d", &h, &mi, &s) != 3) {
+    tzone::Civil local{};
+    if (sscanf(tok[2], "%d-%d-%d", &local.year, &local.month, &local.day) != 3 ||
+        sscanf(tok[3], "%d:%d:%d", &local.hour, &local.minute, &local.second) != 3) {
       Serial.println("format is YYYY-MM-DD HH:MM:SS");
       return;
     }
-    if (y < cfg::kClockMinYear || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > 31 || h < 0 || h > 23 ||
-        mi < 0 || mi > 59 || s < 0 || s > 59) {
+    if (local.year < cfg::kClockMinYear || local.year > cfg::kClockMaxYear || local.month < 1 ||
+        local.month > 12 || local.day < 1 || local.day > 31 || local.hour < 0 || local.hour > 23 ||
+        local.minute < 0 || local.minute > 59 || local.second < 0 || local.second > 59) {
       Serial.println("date or time out of range");
       return;
     }
@@ -343,8 +346,12 @@ void Console::cmdClock(char* tok[], size_t n) {
       Serial.println("clock: DS3231 not found");
       return;
     }
-    clock_.set(DateTime(static_cast<uint16_t>(y), static_cast<uint8_t>(mo), static_cast<uint8_t>(d),
-                        static_cast<uint8_t>(h), static_cast<uint8_t>(mi), static_cast<uint8_t>(s)));
+    DateTime utc;
+    if (!local_time::fromLocal(local, zone, utc)) {
+      Serial.println("that local time does not exist (clocks go forward in spring); clock not set");
+      return;
+    }
+    clock_.set(utc);
     Serial.println("clock set");
     return;
   }
@@ -359,7 +366,7 @@ void Console::cmdClock(char* tok[], size_t n) {
     return;
   }
   Serial.print("clock: ");
-  printTime(t);
+  printTime(local_time::toLocal(t, zone));
   Serial.println(live_.clockValid ? "" : "  (INVALID: year before 2024, set the clock)");
 }
 
@@ -435,7 +442,7 @@ void printStatus(const app::Live& live) {
 
   Serial.print(" CLK=");
   if (live.clockValid) {
-    printTime(live.clockNow);
+    printTime(local_time::toLocal(live.clockNow, tzone::load(live.settings.tzIndex)));
   } else {
     Serial.print("INVALID");
   }

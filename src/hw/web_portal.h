@@ -43,6 +43,7 @@ class Portal {
   void clockPage();
   void clockApply();
   void clockSet();
+  void clockSync();
   void factoryPage();
   void factoryConfirmPage();
   void factoryReset();

@@ -20,6 +20,7 @@
 #include "hw/web_portal.h"
 #include "scheduler.h"
 #include "settings.h"
+#include "timezone.h"
 #include "wdt_latch.h"
 
 namespace {
@@ -137,8 +138,10 @@ void runEnergy(uint32_t nowMs) {
   const uint32_t nowS = nowMs / 1000u;
   // Totals pause unless the clock, the 12 V reading and the current reading are all valid (A29).
   const bool valid = g_live.clockValid && g_live.voltsValid && g_live.ampsValid;
+  // Energy days follow the local zone (design 10.1); the DS3231 itself holds UTC.
+  const tzone::Parsed zone = tzone::load(g_live.settings.tzIndex);
   const uint32_t dayIndex =
-      valid ? energy::dayIndexFromDate(g_live.clockNow.year(), g_live.clockNow.month(), g_live.clockNow.day())
+      valid ? static_cast<uint32_t>(tzone::localDayIndex(static_cast<int64_t>(g_live.clockNow.unixtime()), zone))
             : 0u;
   const float powerW = g_live.volts * g_live.amps;
   const float dtS = static_cast<float>(cfg::kEnergyPeriodMs) / 1000.0f;

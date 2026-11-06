@@ -243,6 +243,8 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 
 Each zone added or corrected under 10.1.5 adds its own test in the N3-11 style. The test name carries the zone label.
 
+Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 tests, native 141/141 passed). Firmware compiled with zero project warnings. B3-04..B3-09 are not yet run on hardware. Zone rules are not yet checked against an authoritative source.
+
 ### 3.2 Bench tests
 
 | ID | Test | Method | Pass criterion |

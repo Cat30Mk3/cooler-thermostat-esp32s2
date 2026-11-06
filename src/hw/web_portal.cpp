@@ -4,6 +4,7 @@
 #include <WiFi.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "board_io.h"
@@ -11,8 +12,10 @@
 #include "config.h"
 #include "energy.h"
 #include "faults.h"
+#include "local_time.h"
 #include "secrets.h"
 #include "settings.h"
+#include "timezone.h"
 
 namespace web_portal {
 
@@ -198,7 +201,8 @@ load();poll();setInterval(poll,2000);
 </script>
 </body></html>)HTML";
 
-constexpr char kClockPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Clock</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Clock</h1><div class='bdy'>
+// Clock page template (design 10.1). %s is the JS list of zone labels, built from the zone table.
+constexpr char kClockTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Clock</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Clock</h1><div class='bdy'>
 <table>
 <tr><td>Controller time</td><td id="now">--</td></tr>
 </table>
@@ -208,14 +212,15 @@ constexpr char kClockPage[] = R"HTML(<!doctype html><html><head><meta charset='u
 </table>
 <div class='msg' id='nc' style='display:none;'>DS3231 not found. The date and time cannot be set.</div>
 <div class='msg' id='m' style='display:none;'></div>
-<div class='msg'>Set clock now writes the DS3231 at once. Apply TZ stages the time zone only; Save &amp; Exit keeps it.</div>
+<div class='msg'>Times are local, in the saved time zone. The DS3231 keeps UTC. Set clock now writes the DS3231 at once and does not change the zone. Apply TZ stages a new zone; Save &amp; Exit keeps it.</div>
 <button type='button' class='btn bn' onclick='setClockNow()'>Set clock now</button>
+<button type='button' class='btn bn' onclick='syncDevice()'>Sync from this device</button>
 <button type='button' class='btn bn' onclick='apply()'>Apply TZ</button>
 <button type='button' class='btn bk' onclick='reloadFields()'>Reset to controller time</button>
 <button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </div></div>
 <script>
-const TZ=['AST/ADT','EST/EDT','CST/CDT','MST/MDT','PST/PDT','UTC'];
+const TZ=[%s];
 const sel=document.getElementById('tzIndex');
 const dt=document.getElementById('dt');
 TZ.forEach(function(n,i){const o=document.createElement('option');o.value=i;o.textContent=n;sel.appendChild(o);});
@@ -248,6 +253,15 @@ async function setClockNow(){
   try{const r=await fetch('/clock/set',{method:'POST',body:b});
     const t=await r.text();show(t,r.ok);
     if(r.ok)dt.dataset.changed='';
+  }catch(e){show('Cannot reach the controller.',false);}
+}
+async function syncDevice(){
+  if(dt.disabled){show('DS3231 not found. The date and time cannot be set.',false);return;}
+  const b=new URLSearchParams();
+  b.append('epoch',Math.floor(Date.now()/1000));
+  try{const r=await fetch('/clock/sync',{method:'POST',body:b});
+    const t=await r.text();show(t,r.ok);
+    if(r.ok)reloadFields();
   }catch(e){show('Cannot reach the controller.',false);}
 }
 async function poll(){
@@ -324,15 +338,14 @@ constexpr const char* kSystemKeys[] = {"lvcCut", "lvcRestore"};
 bool isTextKey(const char* key) { return strcmp(key, "mode") == 0 || strcmp(key, "manualOn") == 0; }
 
 // Writes null when the clock is not valid, so the page shows "not available".
+// The reading is UTC in the DS3231; the page and the status line show it in the running zone.
 void addClock(Json& j, const app::Live& live) {
   if (!live.clockValid) {
     j.add("\"clock\":null,");
     return;
   }
-  const DateTime& t = live.clockNow;
-  j.add("\"clock\":\"%04d-%02d-%02d %02d:%02d:%02d\",", static_cast<int>(t.year()),
-        static_cast<int>(t.month()), static_cast<int>(t.day()), static_cast<int>(t.hour()),
-        static_cast<int>(t.minute()), static_cast<int>(t.second()));
+  const tzone::Civil t = local_time::toLocal(live.clockNow, tzone::load(live.settings.tzIndex));
+  j.add("\"clock\":\"%04d-%02d-%02d %02d:%02d:%02d\",", t.year, t.month, t.day, t.hour, t.minute, t.second);
 }
 
 bool buildStatusJson(const app::Live& live, char* out, size_t cap) {
@@ -400,6 +413,7 @@ bool buildFactoryHtml(const settings::Values& current, const char* colour, const
 constexpr char kEnergyTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Energy</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'>%s<table>%s</table>%s</div></div></body></html>)HTML";
 
 char g_energyRows[768];
+char g_clockHtml[sizeof(kClockTemplate) + 512];
 char g_energyHtml[sizeof(kEnergyTemplate) + 1024];
 
 const char* energyPeriodLabel(const String& key) {
@@ -498,6 +512,10 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   server_.on("/clock/set", HTTP_POST, [this] {
     onRequest();
     if (requireLoginApi()) clockSet();
+  });
+  server_.on("/clock/sync", HTTP_POST, [this] {
+    onRequest();
+    if (requireLoginApi()) clockSync();
   });
   server_.on("/factory", HTTP_GET, [this] {
     onRequest();
@@ -798,7 +816,24 @@ void Portal::systemApply() {
   sendText(200, "Applied. Use Save & Exit to keep them.");
 }
 
-void Portal::clockPage() { sendPage(kClockPage); }
+void Portal::clockPage() {
+  char zones[384];
+  size_t used = 0;
+  for (size_t i = 0; i < tzone::zoneCount(); ++i) {
+    const int n = snprintf(zones + used, sizeof zones - used, "%s'%s'", i ? "," : "", tzone::zoneAt(i)->label);
+    if (n < 0 || static_cast<size_t>(n) >= sizeof zones - used) {
+      sendText(500, "Clock page: the zone list is too long.");
+      return;
+    }
+    used += static_cast<size_t>(n);
+  }
+  const int n = snprintf(g_clockHtml, sizeof g_clockHtml, kClockTemplate, zones);
+  if (n < 0 || static_cast<size_t>(n) >= sizeof g_clockHtml) {
+    sendText(500, "Clock page: the page is too long.");
+    return;
+  }
+  sendPage(g_clockHtml);
+}
 
 // The time zone is a setting, so it is staged like the others. The DS3231 time is a hardware write,
 // so it is not staged: clockSet writes it at once.
@@ -829,12 +864,34 @@ void Portal::clockSet() {
     sendText(400, "Not set: the DS3231 clock was not found.");
     return;
   }
-  clock_.set(DateTime(static_cast<uint16_t>(lt.year), static_cast<uint8_t>(lt.month),
-                      static_cast<uint8_t>(lt.day), static_cast<uint8_t>(lt.hour),
-                      static_cast<uint8_t>(lt.minute), static_cast<uint8_t>(lt.second)));
-  Serial.printf("clock set from web: %04d-%02d-%02d %02d:%02d:%02d\n", lt.year, lt.month, lt.day,
+  const tzone::Civil local{lt.year, lt.month, lt.day, lt.hour, lt.minute, lt.second};
+  DateTime utc;
+  if (!local_time::fromLocal(local, tzone::load(live_.settings.tzIndex), utc)) {
+    sendText(400, "Not set: that local time does not exist (clocks go forward in spring).");
+    return;
+  }
+  clock_.set(utc);
+  Serial.printf("clock set from web: %04d-%02d-%02d %02d:%02d:%02d local\n", lt.year, lt.month, lt.day,
                 lt.hour, lt.minute, lt.second);
   sendText(200, "Clock set now. The time zone is not changed.");
+}
+
+// Sets the DS3231 from the browser's UTC time. Hardware write, not staged, like clockSet.
+void Portal::clockSync() {
+  const String text = server_.arg("epoch");
+  char* end = nullptr;
+  const unsigned long long epoch = strtoull(text.c_str(), &end, 10);
+  if (text.isEmpty() || *end != '\0' || epoch < cfg::kClockSyncMinUnix || epoch > cfg::kClockSyncMaxUnix) {
+    sendText(400, "Not synced: the device time is not valid.");
+    return;
+  }
+  if (!clock_.present()) {
+    sendText(400, "Not synced: the DS3231 clock was not found.");
+    return;
+  }
+  clock_.set(DateTime(static_cast<uint32_t>(epoch)));
+  Serial.printf("clock synced from device: unix %lu UTC\n", static_cast<unsigned long>(epoch));
+  sendText(200, "Clock synced from this device (UTC). The time zone is not changed.");
 }
 
 void Portal::factoryPage() {

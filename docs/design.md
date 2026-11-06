@@ -268,7 +268,7 @@ Ten items. All are stored in NVS from Phase 1 (review point 6). Settings must su
 | `lvcRestore` | 12.5 V | ≥ lvcCut + 0.5 V; ≤ 14.5 V (risk 19, approved 2026-10-30). Stored to 0.1 V (D-87). Edited on the System page | 1 (serial), 2 (page, System) |
 | `mode` | AUTO | AUTO or MANUAL | 1 (serial), 2 (page) |
 | `manualOn` | OFF | ON or OFF | 1 (serial), 2 (page) |
-| `tzIndex` | Eastern (matching matrix clock index 1) | TZ table from matrix clock | 1 (serial), 2 (page) |
+| `tzIndex` | Eastern (index 3) | Index into the 10.1.1 zone table, 0–7 (`kTzIndexMax`). Index meanings changed at D-94, so reselect after flashing | 1 (serial), 2 (page) |
 | `tempOffset` | 0.0 °C | −3.0 to +3.0 °C, stored to 0.01 °C (rounded on Apply, D-86). Page: typed box. Serial: same rounding | 1 (serial), 2 (page) |
 
 Validation runs on load and on every save. Any violation is rejected on save, and on load the item falls back to its default with a boot warning.
@@ -419,7 +419,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 - Resets: today, yesterday, continuous. Each with confirmation. A reset clears both the actual and the theoretical totals for that period (requirements section 14).
 - Persistence: with the 10-minute flush (decided, Q5, A18). A power cut loses at most 10 minutes (N3-07).
 
-### 10.1 Time base and time zones (proposed, awaiting approval)
+### 10.1 Time base and time zones (approved 2026-11-05, D-93)
 
 Why: the DS3231 holds local wall-clock time, so a DST change repeats or skips an hour. Logs, energy days and the sync button all need one unambiguous time.
 
@@ -427,7 +427,7 @@ Why: the DS3231 holds local wall-clock time, so a DST change repeats or skips an
 - **Display and day boundaries:** local time = UTC + the zone's offset for that instant. Local midnight is used for energy days.
 - **Entry:** the user types local time. The firmware converts it to UTC using the selected zone and writes the DS3231. The DS3231 is set to UTC once, after the flash, by the sync button (10.1.4).
 - **Ambiguous and missing local times:** on the fall-back repeat, the first occurrence is used. A time in the spring-forward gap is rejected with a message, so the user re-enters it.
-- **Zone naming (user decision):** the name encodes the abbreviation and the offset from UTC in hours. `MST7MDT` is a pair of names with a standard offset of 7 h and a DST rule. `CST6` is Central standard time, a fixed offset of 6 h, no DST. `CDT6` is a fixed UTC-6 offset with the applicable fixed daylight offset, so the name carries the offset and no seasonal change.
+- **Zone naming (user decision):** the name encodes the abbreviation and the offset from UTC in hours. `MST7MDT` is a pair of names with a standard offset of 7 h and a DST rule. `CST6` is Central standard time, a fixed offset of 6 h, no DST. `CDT5` is Central daylight time all year, a fixed UTC-5 offset, so the name carries the offset and no seasonal change.
 - **Rules are data:** each zone is one row in a table: label, POSIX TZ string (for example `EST5EDT,M3.2.0,M11.1.0`, or `CST6` for fixed). Adding or changing a zone is a table edit with no logic change. The table lives in a pure `lib/TimeZone` module with native tests.
 
 #### 10.1.1 Zone table (user's list; rules may need correction, the structure does not)
@@ -450,23 +450,24 @@ Notes:
 
 #### 10.1.2 Conversion (pure, native-tested)
 
-- `localToUtc(localFields, zone)`: rejects the spring-forward gap, takes the first occurrence on fall-back.
+- `localToUtc(localFields, zone, utc)`: returns kGap for the spring-forward gap, and takes the first occurrence (kRepeated) on fall-back.
 - `utcToLocal(epoch, zone)`: returns local fields and the DST flag.
-- `dayStartUtc(localDate, zone)`: UTC epoch of local midnight for energy day rollover. Used for day indices.
+- `localDayIndex(utc, zone)`: local calendar day for a UTC instant, used for energy days. A 23 h or 25 h day is still one day.
+- `load(index)` / `parse(posix)`: the table row as a parsed rule. A rule that does not parse gives UTC with `valid = false`.
 - Rules are checked with the native tests (N3-11 onward) for both transitions in a DST zone, a fixed zone, and the Newfoundland half-hour.
 
 #### 10.1.3 Entry points that change
 
-- Clock page (`/clock`), `/clock/set`, and the serial clock set: the user types local time, the firmware converts to UTC on write.
-- Clock page and `printTime`: show local time with the zone label.
-- Energy day index: from the UTC epoch through `utcToLocal`.
+- Clock page (`/clock`), `/clock/set`, and the serial clock set: the user types local time in the saved zone, the firmware converts to UTC on write. A gap time is rejected.
+- Clock page, `/status` and the serial `clock` and status line: show local time, converted from the UTC DS3231 value.
+- Energy day index: the local day from the UTC epoch through `localDayIndex`.
 - Log records (phase 4): store UTC epoch seconds.
 
-#### 10.1.4 iPhone sync button (new, proposed)
+#### 10.1.4 iPhone sync button (approved)
 
-- The clock page gets **Sync from this device**. The browser sends its current time as a UTC epoch (JavaScript `Date.now()/1000`), and the firmware sets the DS3231 to it. No conversion is needed, since the device clock is already UTC.
+- The clock page gets **Sync from this device**. The browser sends its current time as a UTC epoch (JavaScript `Date.now()/1000`) to `POST /clock/sync`, and the firmware sets the DS3231 to it. No conversion is needed, since the device clock is already UTC.
 - It is a hardware action like **Set clock now**: written at once, not staged, not stored in NVS.
-- Reject a value before 2024-01-01 or after 2099-12-31 (as in risk 22).
+- Reject a value before 2024-01-01 UTC or at or after 2100-01-01 UTC (`cfg::kClockSyncMinUnix` and `cfg::kClockSyncMaxUnix`).
 - Used once after flashing to set the UTC clock, and after any power or RTC fault.
 
 #### 10.1.5 Adding or correcting a zone (maintenance procedure)
@@ -505,7 +506,7 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 |---|---|---|
 | T1 | Wrong zone rules or a new Canadian change | Rules are data, one row each. Verify against the current source before each release. Zone index is stable once in NVS. |
 | T2 | Local entry in the gap or on the repeat hour | Gap rejected with a message. Repeat uses the first occurrence and is stated on the page. |
-| T3 | Old local-time DS3231 value kept after the change | One-time re-set via the sync button after flashing (10.1.4). Clock page shows the UTC value and local value so the user can check. |
+| T3 | Old local-time DS3231 value kept after the change | One-time re-set via **Sync from this device** after flashing (10.1.4). The Clock page and serial show local time, so a wrong value is visible at once. |
 | T4 | Energy day on a 23 h or 25 h day | Day index from the converted local date. Totals are not cleared at the change. Tested natively (N3-03, N3-17, N3-18). |
 | T5 | Wrong rule added or a rule typo | Native tests per zone (step 3 of 10.1.5) and a bench check of the displayed offset. A bad rule string is rejected by the parser (N3-19), and the firmware keeps UTC and shows a warning. |
 
