@@ -93,7 +93,7 @@ constexpr float kHighHardMaxC = 40.0f;
 constexpr float kLowHardMinC = 0.0f;
 constexpr float kLowHardMaxC = 5.0f;
 constexpr float kHighHardMinC = 3.0f;
-constexpr float kHighHardMaxC = 10.0f;
+constexpr float kHighHardMaxC = 30.0f;
 #endif
 constexpr float kSetpointMinC = -55.0f;          // minSet and maxSet, proposed: sensor range
 constexpr float kSetpointMaxC = 125.0f;

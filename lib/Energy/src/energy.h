@@ -11,6 +11,7 @@ namespace energy {
 struct Period {
   double actualWh;     // measured 12 V feed energy (A28)
   double noControlWh;  // mean measured ON power x elapsed time (A19)
+  uint32_t sinceUtcS;  // UTC unix time the period was last reset or rolled over (0 = not set)
 };
 
 struct State {
@@ -29,24 +30,26 @@ void init(State& s);
 
 // One integration step. dtS is the measured elapsed time in seconds since the previous step.
 // measured 12 V feed power. Power below zero is clamped to zero. While clockValid is false,
-// nothing is added (totals pause, A29).
-void tick(State& s, bool clockValid, uint32_t dayIndex, bool cooling, float powerW, float dtS);
+// nothing is added (totals pause, A29). nowUtcS is the UTC unix time, used to stamp a rollover.
+void tick(State& s, bool clockValid, uint32_t dayIndex, bool cooling, float powerW, float dtS,
+          uint32_t nowUtcS = 0);
 
 // Mean measured ON power, or kEnergyNominalOnW until the first ON sample (A30).
 float meanOnPowerW(const State& s);
 
-// Clears the actual and no-control totals for one period only (N3-04). Each sets writeNow.
-void resetToday(State& s);
-void resetYesterday(State& s);
-void resetContinuous(State& s);
+// Clears the actual and no-control totals for one period only (N3-04) and stamps it with
+// nowUtcS. Each sets writeNow.
+void resetToday(State& s, uint32_t nowUtcS);
+void resetYesterday(State& s, uint32_t nowUtcS);
+void resetContinuous(State& s, uint32_t nowUtcS);
 
 // True when flushIntervalS has passed since the last flush. Handles a clock that has not
 // advanced (nowS == lastFlushS gives false).
 bool flushDue(uint32_t nowS, uint32_t lastFlushS, uint32_t flushIntervalS);
 
-// Formats Wh below 1 kWh and kWh at 1 kWh and above (A31). Returns the length written,
-// or 0 if the buffer is too small.
-size_t formatEnergy(double wh, char* out, size_t outSize);
+// Splits the value into a one-decimal number and its unit: Wh below 1 kWh, kWh at 1 kWh and
+// above (A31). The unit is a static string. Returns false if the buffer is too small.
+bool formatEnergy(double wh, char* value, size_t valueSize, const char** unit);
 
 // Day index for a local calendar date (days since 1970-01-01). The caller passes the local date
 // (firmware derives it from the UTC DS3231 value with the running time zone, design 10.1).

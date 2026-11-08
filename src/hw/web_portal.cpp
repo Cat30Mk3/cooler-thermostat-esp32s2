@@ -414,11 +414,11 @@ bool buildFactoryHtml(const settings::Values& current, const char* colour, const
 
 // Energy page template (design 11.6). %s fields: header colour, title, notice (raw HTML, may be
 // empty), table rows, buttons or form (raw HTML).
-constexpr char kEnergyTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Energy</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'>%s<table>%s</table>%s</div></div></body></html>)HTML";
+constexpr char kEnergyTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Energy</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}th{text-align:left;color:#555;font-size:.85em;}small{color:#888;font-weight:normal;}td.n{text-align:right;font-variant-numeric:tabular-nums;padding-right:0;}td.f{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:0;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'><div id='eb'>%s<table>%s</table></div>%s</div></div></body></html>)HTML";
 
-char g_energyRows[768];
+char g_energyRows[1536];
 char g_clockHtml[sizeof(kClockTemplate) + 512];
-char g_energyHtml[sizeof(kEnergyTemplate) + 1024];
+char g_energyHtml[sizeof(kEnergyTemplate) + 2560];
 
 const char* energyPeriodLabel(const String& key) {
   if (key == "today") return "Today";
@@ -427,33 +427,70 @@ const char* energyPeriodLabel(const String& key) {
   return nullptr;
 }
 
+// Notice shown above the table when the totals are paused.
+const char* energyNotice(const app::Live& live) {
+  if (!live.clockValid) return "<div class='msg'>Clock not set. Totals paused.</div>";
+  if (!live.voltsValid || !live.ampsValid) {
+    return "<div class='msg'>12 V or current reading not valid. Totals paused.</div>";
+  }
+  return "";
+}
+
+// "since 2026-11-06 14:04 EST" in the running zone, or "not set" if the period was never stamped.
+bool formatStamp(uint32_t utcS, const app::Live& live, char* out, size_t cap) {
+  if (utcS == 0u) {
+    snprintf(out, cap, "not set");
+    return true;
+  }
+  bool dst = false;
+  const tzone::Civil t = local_time::toLocal(DateTime(utcS), tzone::load(live.settings.tzIndex), dst);
+  char abbr[8] = {};
+  if (!tzone::abbreviation(live.settings.tzIndex, dst, abbr, sizeof abbr)) abbr[0] = '\0';
+  const int n = snprintf(out, cap, "since %04d-%02d-%02d %02d:%02d%s%s", t.year, t.month, t.day, t.hour,
+                         t.minute, abbr[0] != '\0' ? " " : "", abbr);
+  return n >= 0 && static_cast<size_t>(n) < cap;
+}
+
+// Two cells per value: the whole part right-aligned, then the fraction and unit left-aligned.
+// Every value has one decimal place, so the decimal points line up in each column.
+bool addEnergyCells(Json& j, double wh) {
+  char value[16];
+  const char* unit = "";
+  if (!energy::formatEnergy(wh, value, sizeof value, &unit)) return false;
+  const char* dot = strchr(value, '.');
+  if (dot == nullptr) return false;
+  j.add("<td class='n'>%.*s</td><td class='f'>%s %s</td>", static_cast<int>(dot - value), value, dot, unit);
+  return true;
+}
+
 // Energy rows: actual, no-control and the saving for each period, each with its own reset.
-bool buildEnergyRows(const energy::State& e, char* out, size_t cap) {
+// The stamp under each name is the time its totals were last reset or rolled over.
+bool buildEnergyRows(const app::Live& live, char* out, size_t cap) {
   struct Row {
     const char* name;
     const char* key;
     const energy::Period* period;
   };
+  const energy::State& e = live.energyTotals;
   const Row rows[] = {
       {"Today", "today", &e.today},
       {"Yesterday", "yesterday", &e.yesterday},
       {"Continuous", "continuous", &e.continuous},
   };
   Json j{out, cap};
-  j.add("<tr><td><b>Period</b></td><td><b>Actual</b></td><td><b>No control</b></td>"
-        "<td><b>Saved</b></td><td></td></tr>");
+  j.add("<tr><td><b>Period</b></td><td colspan='2'><b>Actual</b></td><td colspan='2'><b>No control</b></td>"
+        "<td colspan='2'><b>Saved</b></td><td></td></tr>");
   for (const Row& r : rows) {
-    char actual[16];
-    char noControl[16];
-    char saved[16];
-    if (energy::formatEnergy(r.period->actualWh, actual, sizeof actual) == 0 ||
-        energy::formatEnergy(r.period->noControlWh, noControl, sizeof noControl) == 0 ||
-        energy::formatEnergy(r.period->noControlWh - r.period->actualWh, saved, sizeof saved) == 0) {
+    char since[40];
+    if (!formatStamp(r.period->sinceUtcS, live, since, sizeof since)) return false;
+    j.add("<tr><td>%s<br><small>%s</small></td>", r.name, since);
+    if (!addEnergyCells(j, r.period->actualWh) || !addEnergyCells(j, r.period->noControlWh) ||
+        !addEnergyCells(j, r.period->noControlWh - r.period->actualWh)) {
       return false;
     }
-    j.add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><button type='button' class='btn bk' "
-          "style='margin:0;padding:6px' onclick='location.href=\"/energy/confirm?p=%s\"'>Reset</button></td></tr>",
-          r.name, actual, noControl, saved, r.key);
+    j.add("<td><button type='button' class='btn bk' style='margin:0;padding:6px' "
+          "onclick='location.href=\"/energy/confirm?p=%s\"'>Reset</button></td></tr>",
+          r.key);
   }
   return j.ok;
 }
@@ -540,6 +577,10 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   server_.on("/energy/reset", HTTP_POST, [this] {
     onRequest();
     if (requireLoginApi()) energyReset();
+  });
+  // Live refresh for the energy page. Like /status, a poll is not user activity (design 11.4).
+  server_.on("/energy/rows", HTTP_GET, [this] {
+    if (requireLoginApi()) energyRows();
   });
   // Polls do not count as activity, so an idle open page still times out (design 11.4).
   server_.on("/status", HTTP_GET, [this] {
@@ -977,20 +1018,32 @@ void Portal::factoryReset() {
   rebootDevice();
 }
 
-// Energy page (design 11.6). A notice explains why the totals are paused, if they are.
+// Energy page (design 11.6). The table and notice are refreshed in place by /energy/rows.
 void Portal::energyPage() {
-  const char* notice = "";
-  if (!live_.clockValid) {
-    notice = "<div class='msg'>Clock not set. Totals paused.</div>";
-  } else if (!live_.voltsValid || !live_.ampsValid) {
-    notice = "<div class='msg'>12 V or current reading not valid. Totals paused.</div>";
-  }
-  const char* buttons =
+  // The poll is not user activity, so the page still times out when left idle (design 11.4).
+  const char* body =
       "<button type='button' class='btn bn' onclick='location.href=\"/menu\"'>Menu</button>"
-      "<button type='button' class='btn bk' onclick='location.href=\"/exit/confirm?reason=exit&back=main\"'>Exit</button>";
-  if (!buildEnergyRows(live_.energyTotals, g_energyRows, sizeof(g_energyRows)) ||
-      !fillEnergyPage("#1fa3ec", "Energy", notice, g_energyRows, buttons)) {
+      "<button type='button' class='btn bk' onclick='location.href=\"/exit/confirm?reason=exit&back=main\"'>Exit</button>"
+      "<script>setInterval(function(){fetch('/energy/rows').then(function(r){return r.ok?r.text():null;})"
+      ".then(function(t){if(t!==null)document.getElementById('eb').innerHTML=t;}).catch(function(){});},2000);</script>";
+  if (!buildEnergyRows(live_, g_energyRows, sizeof(g_energyRows)) ||
+      !fillEnergyPage("#1fa3ec", "Energy", energyNotice(live_), g_energyRows, body)) {
     sendText(500, "energy page buffer too small");
+    return;
+  }
+  sendPage(g_energyHtml);
+}
+
+// Fragment for the live refresh: the notice and the table, placed inside #eb on the page.
+void Portal::energyRows() {
+  if (!buildEnergyRows(live_, g_energyRows, sizeof(g_energyRows))) {
+    sendText(500, "energy rows buffer too small");
+    return;
+  }
+  const int n = snprintf(g_energyHtml, sizeof(g_energyHtml), "%s<table>%s</table>", energyNotice(live_),
+                         g_energyRows);
+  if (n < 0 || static_cast<size_t>(n) >= sizeof(g_energyHtml)) {
+    sendText(500, "energy rows buffer too small");
     return;
   }
   sendPage(g_energyHtml);
@@ -1022,6 +1075,7 @@ void Portal::energyConfirmPage() {
 }
 
 // The reset is applied in RAM and marked writeNow, so the 1 s energy task saves it to NVS at once.
+// The reset stamp is UTC; 0 when the clock is not valid, which shows "not set".
 void Portal::energyReset() {
   const String key = server_.arg("p");
   if (energyPeriodLabel(key) == nullptr) {
@@ -1032,12 +1086,13 @@ void Portal::energyReset() {
     redirect(("/energy/confirm?p=" + key + "&bad=1").c_str());
     return;
   }
+  const uint32_t nowUtcS = live_.clockValid ? static_cast<uint32_t>(live_.clockNow.unixtime()) : 0u;
   if (key == "today") {
-    energy::resetToday(live_.energyTotals);
+    energy::resetToday(live_.energyTotals, nowUtcS);
   } else if (key == "yesterday") {
-    energy::resetYesterday(live_.energyTotals);
+    energy::resetYesterday(live_.energyTotals, nowUtcS);
   } else {
-    energy::resetContinuous(live_.energyTotals);
+    energy::resetContinuous(live_.energyTotals, nowUtcS);
   }
   redirect("/energy");
 }

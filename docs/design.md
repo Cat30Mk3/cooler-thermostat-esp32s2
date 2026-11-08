@@ -414,7 +414,7 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 - Actual energy: accumulate `P × dt` once per second, using the latest 250 ms averaged ADC readings, in Wh, in pure `Energy` code (A32).
 - Days: today and yesterday are local calendar days. The local date comes from the UTC clock converted with the time zone rules in 10.1 (proposed, supersedes the DS3231-local-date rule in D-92). While the clock, the 12 V reading or the current reading is not valid, totals pause and the UI shows a warning (A29, D-92). A 23 h or 25 h local day (DST change) is still one local day and nothing is cleared.
 - Theoretical no-control energy: the mean measured ON power × elapsed time, meaning the cooler running continuously at its average ON power (A19, Q6). Until the first measured ON sample, a nominal 45.6 W (3.8 A × 12 V, config constant) is used (A30, approved by user).
-- Display: tabular, with Wh below 1 kWh and kWh at 1 kWh and above (A31). Layout pending a draft (see section 11.2 style).
+- Display: tabular, with Wh below 1 kWh and kWh at 1 kWh and above (A31), one decimal place in both units. Numeric columns align on the decimal point (whole part right-aligned, fraction and unit in their own cell). See 11.6.
 - Concept origin: the Today / Yesterday / Continuous meters follow the Tasmota energy meters. The theoretical no-control energy is the user's own concept, with no external reference.
 - Resets: today, yesterday, continuous. Each with confirmation. A reset clears both the actual and the theoretical totals for that period (requirements section 14).
 - Persistence: with the 10-minute flush (decided, Q5, A18). A power cut loses at most 10 minutes (N3-07).
@@ -626,6 +626,9 @@ Energy                                              [Menu]   [Exit]
 - No control: the theoretical total (A19, A30).
 - Saved: no control minus actual. The label is a proposal; the user may prefer "Difference".
 - Reset confirm page: names the period, states that the actual and no-control totals for that period are cleared and cannot be undone, then Yes and No.
+- Live refresh: the page body polls `/energy/rows` every 2 s and replaces only the table fragment. The poll requires login but does not count as AP activity, so the 10 min idle timer still runs.
+- Reset stamps: each period row shows "since YYYY-MM-DD HH:MM ZONE" (or "not set") under its name, in the running time zone. Today and Yesterday take the automatic midnight rollover time (Yesterday = the rollover, Today = the rollover). A manual reset stamps only its own period. Continuous shows its reset time.
+- Unit and decimal: one decimal place. Wh below 999.95, kWh from there.
 
 
 

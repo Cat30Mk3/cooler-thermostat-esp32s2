@@ -143,6 +143,8 @@ void runEnergy(uint32_t nowMs) {
   const uint32_t dayIndex =
       valid ? static_cast<uint32_t>(tzone::localDayIndex(static_cast<int64_t>(g_live.clockNow.unixtime()), zone))
             : 0u;
+  // UTC unix time for the reset stamps; 0 when the clock is not valid.
+  const uint32_t nowUtcS = valid ? static_cast<uint32_t>(g_live.clockNow.unixtime()) : 0u;
   const float powerW = g_live.volts * g_live.amps;
   // Measured elapsed time, so a late pass integrates the time it actually covered.
   // Unsigned subtraction keeps this correct across the 2^32 ms wrap.
@@ -152,7 +154,7 @@ void runEnergy(uint32_t nowMs) {
   }
   g_live.lastEnergyTickMs = nowMs;
   g_live.energyTickSeen = true;
-  energy::tick(g_live.energyTotals, valid, dayIndex, g_live.coolerOn, powerW, dtS);
+  energy::tick(g_live.energyTotals, valid, dayIndex, g_live.coolerOn, powerW, dtS, nowUtcS);
 
   if (g_live.energyTotals.writeNow || energy::flushDue(nowS, g_live.lastEnergyFlushS, cfg::kEnergyFlushS)) {
     flushEnergy(nowS);

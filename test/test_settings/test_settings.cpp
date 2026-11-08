@@ -80,7 +80,7 @@ void test_n1_21_each_range_rule_rejected_on_apply(void) {
   assertError(Error::kRangeMinSet, settings::applyKey(v, "minSet", "-60"));
   assertError(Error::kRangeMaxSet, settings::applyKey(v, "maxSet", "130"));
   assertError(Error::kRangeLowHard, settings::applyKey(v, "lowHard", "6"));
-  assertError(Error::kRangeHighHard, settings::applyKey(v, "highHard", "11"));
+  assertError(Error::kRangeHighHard, settings::applyKey(v, "highHard", "31"));
   assertError(Error::kRangeLvcCut, settings::applyKey(v, "lvcCut", "9.5"));
   assertError(Error::kRangeLvcRestore, settings::applyKey(v, "lvcRestore", "14.6"));
   assertError(Error::kRangeTzIndex, settings::applyKey(v, "tzIndex", "8"));
@@ -140,8 +140,8 @@ void test_b2_15_band_edges_accepted_and_just_outside_rejected(void) {
   assertError(Error::kRangeLowHard, settings::setField(v, "lowHard", "5.01"));
   assertError(Error::kRangeLowHard, settings::setField(v, "lowHard", "-0.5"));
   TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "highHard", "3"));
-  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "highHard", "10"));
-  assertError(Error::kRangeHighHard, settings::setField(v, "highHard", "10.01"));
+  TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "highHard", "30"));
+  assertError(Error::kRangeHighHard, settings::setField(v, "highHard", "30.01"));
   assertError(Error::kRangeHighHard, settings::setField(v, "highHard", "2.99"));
   TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "minSet", "-55"));
   TEST_ASSERT_EQUAL(Error::kNone, settings::setField(v, "maxSet", "125"));

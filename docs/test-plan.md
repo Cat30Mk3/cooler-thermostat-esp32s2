@@ -250,7 +250,8 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | ID | Test | Method | Pass criterion |
 |---|---|---|---|
 | B3-01 | Energy against the meter | Fixed 12 V bulb load, 2 h. Compare the firmware continuous total against V × I from the meter readings over the same 2 h. | Within ±3% of the meter. |
-| B3-02 | Energy reset | Reset each total with confirmation. | Each clears only its own totals. |
+| B3-02 | Energy reset | Reset each total with confirmation. | Each clears only its own totals. Status: not run for the stamps. Each reset row must show "since" with the reset time; Today/Yesterday show the rollover time after midnight. |
+| B3-04 | Energy page live refresh and format | Open the Energy page, leave it open during a constant-ON run, and watch. Check one decimal in Wh and kWh, decimal points aligned in each column, and the `E=` value on the CLI status line matches Today Actual. | Values update without leaving the page. Status: not run (firmware compiled 2026-11-06, native tests pass). |
 | B3-03 | Power cut | Power cut 30 min into a run, then restore. | Totals restored to at least the last flush. Loss ≤ 10 min. |
 | B3-04 | Sync from this device (10.1.4) | Open the Clock page on a phone and press **Sync from this device**. Compare the DS3231 UTC shown on the device with the phone UTC. | Within 2 s. Clock valid. |
 | B3-05 | One-time RTC re-set after flashing | After flashing, sync once (B3-04). Check the DS3231 reads UTC, not local. | The UTC value matches the phone UTC. The local display shows the selected zone's offset. |

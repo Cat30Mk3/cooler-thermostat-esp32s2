@@ -8,6 +8,7 @@
 
 #include "calibration.h"
 #include "config.h"
+#include "energy.h"
 #include "faults.h"
 #include "local_time.h"
 #include "settings.h"
@@ -465,6 +466,14 @@ void printStatus(const app::Live& live) {
   if (live.wdtHang) Serial.print("WDT-HANG ");
 #endif
   Serial.printf("GAP=%lums ", static_cast<unsigned long>(live.worstFeedGapMs));
+  // Today's actual energy, so a timed test can be read from the status line.
+  char todayValue[16];
+  const char* todayUnit = "";
+  if (energy::formatEnergy(live.energyTotals.today.actualWh, todayValue, sizeof todayValue, &todayUnit)) {
+    Serial.printf("E=%s%s ", todayValue, todayUnit);
+  } else {
+    Serial.print("E=-- ");
+  }
 
   Serial.print("ALARMS=");
   bool any = false;

@@ -50,7 +50,7 @@ void test_n3_04_reset_today_leaves_other_periods(void) {
   energy::init(s);
   energy::tick(s, true, 10, false, 100.0f, 3600.0f);
   energy::tick(s, true, 11, false, 50.0f, 3600.0f);
-  energy::resetToday(s);
+  energy::resetToday(s, 1000u);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, s.today.actualWh);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, s.today.noControlWh);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 100.0, s.yesterday.actualWh);
@@ -63,11 +63,11 @@ void test_n3_04_reset_yesterday_and_continuous_leave_today(void) {
   energy::tick(s, true, 10, false, 100.0f, 3600.0f);
   energy::tick(s, true, 11, false, 50.0f, 3600.0f);
 
-  energy::resetYesterday(s);
+  energy::resetYesterday(s, 1000u);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, s.yesterday.actualWh);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 50.0, s.today.actualWh);
 
-  energy::resetContinuous(s);
+  energy::resetContinuous(s, 1000u);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, s.continuous.actualWh);
   TEST_ASSERT_DOUBLE_WITHIN(0.001, 50.0, s.today.actualWh);
 }
@@ -129,10 +129,10 @@ void test_n3_09_reset_sets_write_now_and_caller_clears_it(void) {
   energy::State s{};
   energy::init(s);
   TEST_ASSERT_FALSE(s.writeNow);
-  energy::resetToday(s);
+  energy::resetToday(s, 1000u);
   TEST_ASSERT_TRUE(s.writeNow);
   s.writeNow = false;                                  // caller has saved to NVS
-  energy::resetContinuous(s);
+  energy::resetContinuous(s, 1000u);
   TEST_ASSERT_TRUE(s.writeNow);
 }
 
@@ -171,24 +171,31 @@ void test_negative_power_is_clamped_to_zero(void) {
 }
 
 void test_format_wh_below_one_kwh(void) {
-  char buf[16];
-  TEST_ASSERT_EQUAL_UINT32(4, energy::formatEnergy(0.0, buf, sizeof buf));
-  TEST_ASSERT_EQUAL_STRING("0 Wh", buf);
-  energy::formatEnergy(999.4, buf, sizeof buf);
-  TEST_ASSERT_EQUAL_STRING("999 Wh", buf);
+  char value[16];
+  const char* unit = nullptr;
+  TEST_ASSERT_TRUE(energy::formatEnergy(0.0, value, sizeof value, &unit));
+  TEST_ASSERT_EQUAL_STRING("0.0", value);
+  TEST_ASSERT_EQUAL_STRING("Wh", unit);
+  TEST_ASSERT_TRUE(energy::formatEnergy(999.94, value, sizeof value, &unit));
+  TEST_ASSERT_EQUAL_STRING("999.9", value);
+  TEST_ASSERT_EQUAL_STRING("Wh", unit);
 }
 
 void test_format_kwh_at_and_above_one_kwh(void) {
-  char buf[16];
-  energy::formatEnergy(999.6, buf, sizeof buf);        // would round to 1000 Wh
-  TEST_ASSERT_EQUAL_STRING("1.00 kWh", buf);
-  energy::formatEnergy(1234.5, buf, sizeof buf);
-  TEST_ASSERT_EQUAL_STRING("1.23 kWh", buf);
+  char value[16];
+  const char* unit = nullptr;
+  energy::formatEnergy(999.96, value, sizeof value, &unit);  // would round to 1000.0 Wh
+  TEST_ASSERT_EQUAL_STRING("1.0", value);
+  TEST_ASSERT_EQUAL_STRING("kWh", unit);
+  energy::formatEnergy(1234.5, value, sizeof value, &unit);
+  TEST_ASSERT_EQUAL_STRING("1.2", value);
+  TEST_ASSERT_EQUAL_STRING("kWh", unit);
 }
 
 void test_format_rejects_small_buffer(void) {
-  char buf[4];
-  TEST_ASSERT_EQUAL_UINT32(0, energy::formatEnergy(1234.5, buf, sizeof buf));
+  char value[3];                                       // "1.2" needs four bytes with the nul
+  const char* unit = nullptr;
+  TEST_ASSERT_FALSE(energy::formatEnergy(1234.5, value, sizeof value, &unit));
 }
 
 void test_day_index_consecutive_dates_differ_by_one(void) {
@@ -208,7 +215,7 @@ void test_persist_round_trip_restores_all_fields(void) {
   energy::tick(s, true, 100, true, 40.0f, 1.0f);
   energy::tick(s, true, 101, true, 30.0f, 3600.0f);  // rolls to a new day
   energy::tick(s, true, 101, false, 0.0f, 10.0f);
-  char text[160];
+  char text[cfg::kEnergyRecordCap];
   const size_t n = energy::encode(s, text, sizeof text);
   TEST_ASSERT_TRUE(n > 0);
 
@@ -233,7 +240,8 @@ void test_decode_rejects_bad_records_and_keeps_state(void) {
   s.today.actualWh = 7.0;
   const char* bad[] = {
       "",
-      "2 100 1 0 0 0 0 0 0 0 0",       // wrong version
+      "3 100 1 0 0 0 0 0 0 0 0 0 0 0", // unknown version
+      "2 100 1 0 0 0 0 0 0 0 0",       // version 2 needs the three reset times
       "1 100 1 0 0 0 0 0 0 0",         // missing field
       "1 100 1 -5 0 0 0 0 0 0 0",      // negative energy
       "1 100 1 nan 0 0 0 0 0 0 0",     // not finite
@@ -252,6 +260,71 @@ void test_encode_rejects_small_buffer(void) {
   energy::init(s);
   char buf[8];
   TEST_ASSERT_EQUAL_UINT32(0, energy::encode(s, buf, sizeof buf));
+}
+
+void test_n3_11_rollover_stamps_yesterday_and_today(void) {
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 10, true, 100.0f, 3600.0f, 1000u);
+  TEST_ASSERT_EQUAL_UINT32(1000u, s.today.sinceUtcS);
+  energy::tick(s, true, 11, false, 0.0f, 1.0f, 86400u);  // midnight rollover
+  TEST_ASSERT_EQUAL_UINT32(86400u, s.yesterday.sinceUtcS);
+  TEST_ASSERT_EQUAL_UINT32(86400u, s.today.sinceUtcS);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 100.0, s.yesterday.actualWh);
+}
+
+void test_n3_11_gap_rollover_stamps_cleared_yesterday(void) {
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 10, true, 100.0f, 3600.0f, 1000u);
+  energy::tick(s, true, 13, false, 0.0f, 1.0f, 259200u);  // more than one day later
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 0.0, s.yesterday.actualWh);
+  TEST_ASSERT_EQUAL_UINT32(259200u, s.yesterday.sinceUtcS);
+}
+
+void test_n3_12_manual_reset_stamps_only_that_period(void) {
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 10, true, 100.0f, 3600.0f, 1000u);
+  energy::tick(s, true, 11, true, 50.0f, 3600.0f, 90000u);
+  energy::resetToday(s, 95000u);
+  TEST_ASSERT_EQUAL_UINT32(95000u, s.today.sinceUtcS);
+  TEST_ASSERT_EQUAL_UINT32(90000u, s.yesterday.sinceUtcS);
+  energy::resetYesterday(s, 96000u);
+  TEST_ASSERT_EQUAL_UINT32(96000u, s.yesterday.sinceUtcS);
+  TEST_ASSERT_EQUAL_UINT32(95000u, s.today.sinceUtcS);
+  energy::resetContinuous(s, 97000u);
+  TEST_ASSERT_EQUAL_UINT32(97000u, s.continuous.sinceUtcS);
+  TEST_ASSERT_EQUAL_UINT32(96000u, s.yesterday.sinceUtcS);
+}
+
+void test_persist_round_trip_restores_reset_times(void) {
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 100, true, 40.0f, 1.0f, 500u);
+  energy::tick(s, true, 101, true, 30.0f, 3600.0f, 600u);  // rollover stamps 600
+  energy::resetContinuous(s, 700u);
+  char text[cfg::kEnergyRecordCap];
+  TEST_ASSERT_TRUE(energy::encode(s, text, sizeof text) > 0);
+
+  energy::State r{};
+  energy::init(r);
+  TEST_ASSERT_TRUE(energy::decode(text, r));
+  TEST_ASSERT_EQUAL_UINT32(600u, r.today.sinceUtcS);
+  TEST_ASSERT_EQUAL_UINT32(600u, r.yesterday.sinceUtcS);
+  TEST_ASSERT_EQUAL_UINT32(700u, r.continuous.sinceUtcS);
+}
+
+void test_decode_accepts_version_one_record_without_reset_times(void) {
+  // Version 1 has no reset times. Its totals must still load after the upgrade.
+  energy::State s{};
+  energy::init(s);
+  TEST_ASSERT_TRUE(energy::decode("1 100 1 1.5 2.5 0 0 0 0 80 2", s));
+  TEST_ASSERT_EQUAL_UINT32(100u, s.dayIndex);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-6, 1.5, s.today.actualWh);
+  TEST_ASSERT_DOUBLE_WITHIN(1e-6, 2.5, s.today.noControlWh);
+  TEST_ASSERT_EQUAL_UINT32(0u, s.today.sinceUtcS);
+  TEST_ASSERT_EQUAL_UINT32(2u, s.onSamples);
 }
 
 int main(void) {
@@ -276,5 +349,10 @@ int main(void) {
   RUN_TEST(test_persist_round_trip_restores_all_fields);
   RUN_TEST(test_decode_rejects_bad_records_and_keeps_state);
   RUN_TEST(test_encode_rejects_small_buffer);
+  RUN_TEST(test_n3_11_rollover_stamps_yesterday_and_today);
+  RUN_TEST(test_n3_11_gap_rollover_stamps_cleared_yesterday);
+  RUN_TEST(test_n3_12_manual_reset_stamps_only_that_period);
+  RUN_TEST(test_persist_round_trip_restores_reset_times);
+  RUN_TEST(test_decode_accepts_version_one_record_without_reset_times);
   return UNITY_END();
 }
