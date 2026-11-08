@@ -41,14 +41,26 @@ constexpr char kLoginPage[] = R"HTML(<!doctype html><html><head><meta charset='u
 <script>if(location.search.indexOf('bad=1')>=0)document.getElementById('m').style.display='block';</script>
 </body></html>)HTML";
 
-constexpr char kMenuPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Menu</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.bg{background:#2e7d32;}</style></head><body><div class='c'><h1>Cooler Menu</h1><div class='bdy'>
+// Menu page. %s is the exit button block, built by Portal::menuPage() from the pending change count.
+constexpr char kMenuTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Menu</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.bg{background:#2e7d32;}.bo{background:#e65100;}.btn:disabled{background:#cfcfcf;color:#777;cursor:not-allowed;}</style></head><body><div class='c'><h1>Cooler Menu</h1><div class='bdy'>
 <button type='button' class='btn bn' onclick='location.href="/main"'>Main</button>
 <button type='button' class='btn bn' onclick='location.href="/temp"'>Temperature</button>
 <button type='button' class='btn bn' onclick='location.href="/clock"'>Clock</button>
 <button type='button' class='btn bn' onclick='location.href="/energy"'>Energy</button>
 <button type='button' class='btn bn' onclick='location.href="/system"'>System</button>
-<button type='button' class='btn bg' onclick='location.href="/exit/confirm?reason=save&back=menu"'>Save &amp; Exit</button>
-<button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=cancel&back=menu"'>Cancel &amp; Exit</button>
+<button type='button' class='btn bn' onclick='location.href="/about"'>About</button>
+%s
+</div></div></body></html>)HTML";
+
+// About page. %s fields: project name, firmware version, last build, project link (raw HTML).
+constexpr char kAboutTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler About</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;vertical-align:top;}td:first-child{font-weight:bold;color:#555;width:40%%;}a{word-break:break-all;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}</style></head><body><div class='c'><h1>Cooler About</h1><div class='bdy'>
+<table>
+<tr><td>Project</td><td>%s</td></tr>
+<tr><td>Firmware version</td><td>%s</td></tr>
+<tr><td>Last build</td><td>%s</td></tr>
+<tr><td>Project link</td><td>%s</td></tr>
+</table>
+<button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </div></div></body></html>)HTML";
 
 // Main status page: same markup and CSS as the matrix clock pages.
@@ -64,10 +76,7 @@ constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='ut
 </table>
 <h2 id="s">No Alarm</h2>
 <ul id="al"></ul>
-<button type='button' class='btn bn' onclick='location.href="/menu"'>Menu</button>
-<button type='button' class='btn bg' onclick='location.href="/exit/confirm?reason=save&back=main"'>Save &amp; Exit</button>
-<button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=cancel&back=main"'>Cancel &amp; Exit</button>
-<button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=exit&back=main"'>Exit</button>
+<button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </div></div>
 <script>
 function f(v,d,u){return v===null?'--':v.toFixed(d)+u;}
@@ -104,10 +113,10 @@ constexpr char kSystemPage[] = R"HTML(<!doctype html><html><head><meta charset='
 <tr><td>AP timeout (min)</td><td><input id="apTimeoutMin" inputmode="numeric" style='width:7em;'></td></tr>
 </table>
 <div class='msg' id='m' style='display:none;'></div>
-<button type='button' class='btn bn' onclick='apply()'>Apply</button><button type='button' class='btn bn' onclick='location.href="/menu"'>Menu</button>
+<button type='button' class='btn bn' onclick='apply()'>Apply</button>
 <button type='button' class='btn br' onclick='location.href="/reboot/confirm"'>Reboot</button>
 <button type='button' class='btn br' onclick='location.href="/factory"'>Factory reset</button>
-<button type='button' class='btn bk' onclick='location.href="/exit/confirm?reason=exit&back=system"'>Exit</button>
+<button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </div></div>
 <script>
 const K=['lvcCut','lvcRestore','apTimeoutMin'];
@@ -141,7 +150,7 @@ async function poll(){
 
 constexpr char kExitPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Exit</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;}</style></head><body><div class='c'><h1>Cooler Exited</h1><div class='bdy'><p>The web access point is closing. Press the AP button on the controller to log in again.</p></div></div></body></html>)HTML";
 
-constexpr char kExitConfirmPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Exit</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.bg{background:#2e7d32;}</style></head><body><div class='c'><h1>%s</h1><div class='bdy'>
+constexpr char kExitConfirmPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Exit</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.bg{background:#2e7d32;}.bo{background:#e65100;}</style></head><body><div class='c'><h1>%s</h1><div class='bdy'>
 <p>%s</p>
 <form method='POST' action='/exit?reason=%s' style='margin:0'><button type='submit' class='btn %s'>%s</button></form>
 <button type='button' class='btn bk' onclick='location.href="%s"'>Back</button>
@@ -156,7 +165,7 @@ constexpr char kRebootConfirmPage[] = R"HTML(<!doctype html><html><head><meta ch
 constexpr char kRebootPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Reboot</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;}</style></head><body><div class='c'><h1>Rebooting</h1><div class='bdy'><p>The controller is restarting. Wait about 15 seconds, then press the AP button to log in again.</p></div></div></body></html>)HTML";
 
 
-constexpr char kTempPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Temperature</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Temperature</h1><div class='bdy'>
+constexpr char kTempPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Temperature</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Cooler Temperature</h1><div class='bdy'>
 <table>
 <tr><td>Raw sensor</td><td id="raw">--</td></tr>
 <tr><td>Corrected</td><td id="tc">--</td></tr>
@@ -205,7 +214,7 @@ load();poll();setInterval(poll,2000);
 </body></html>)HTML";
 
 // Clock page template (design 10.1). %s is the JS list of zone labels, built from the zone table.
-constexpr char kClockTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Clock</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}input,select{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}.btn:disabled{background:#cfcfcf;color:#777;cursor:not-allowed;}</style></head><body><div class='c'><h1>Clock</h1><div class='bdy'>
+constexpr char kClockTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Clock</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%%;}input,select{width:100%%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}.btn:disabled{background:#cfcfcf;color:#777;cursor:not-allowed;}</style></head><body><div class='c'><h1>Cooler Clock</h1><div class='bdy'>
 <table>
 <tr><td>Controller time</td><td id="now">--</td></tr>
 </table>
@@ -273,7 +282,7 @@ reloadFields();poll();setInterval(poll,2000);
 </body></html>)HTML";
 
 // Factory reset page. %s fields: header colour, title, lead text, list rows, action buttons.
-constexpr char kFactoryTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Factory reset</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}h2{color:#333;margin:12px 0 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bk{background:#888;}.br{background:#b00020;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'>
+constexpr char kFactoryTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Factory reset</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}h2{color:#333;margin:12px 0 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bk{background:#888;}.br{background:#b00020;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'>
 <p>%s</p>
 <h2>Settings (current to default)</h2>
 <table>%s</table>
@@ -414,11 +423,13 @@ bool buildFactoryHtml(const settings::Values& current, const char* colour, const
 
 // Energy page template (design 11.6). %s fields: header colour, title, notice (raw HTML, may be
 // empty), table rows, buttons or form (raw HTML).
-constexpr char kEnergyTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Energy</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}th{text-align:left;color:#555;font-size:.85em;}small{color:#888;font-weight:normal;}td.n{text-align:right;font-variant-numeric:tabular-nums;padding-right:0;}td.f{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:0;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'><div id='eb'>%s<table>%s</table></div>%s</div></div></body></html>)HTML";
+constexpr char kEnergyTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Energy</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}input{width:100%%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin:4px 0;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}th{text-align:left;color:#555;font-size:.85em;}small{color:#888;font-weight:normal;}td.n{text-align:right;font-variant-numeric:tabular-nums;padding-right:0;}td.f{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:0;}</style></head><body><div class='c'><h1 style='background:%s'>%s</h1><div class='bdy'><div id='eb'>%s<table>%s</table></div>%s</div></div></body></html>)HTML";
 
 char g_energyRows[1536];
 char g_clockHtml[sizeof(kClockTemplate) + 512];
 char g_energyHtml[sizeof(kEnergyTemplate) + 2560];
+char g_menuHtml[sizeof(kMenuTemplate) + 768];
+char g_aboutHtml[sizeof(kAboutTemplate) + 512];
 
 const char* energyPeriodLabel(const String& key) {
   if (key == "today") return "Today";
@@ -501,6 +512,18 @@ bool fillEnergyPage(const char* colour, const char* title, const char* notice, c
   return n >= 0 && static_cast<size_t>(n) < sizeof(g_energyHtml);
 }
 
+// Changes applied to the live settings but not yet saved. The menu buttons and the exit guard depend on it.
+unsigned pendingCount(const app::Live& live) {
+  return static_cast<unsigned>(settings::countDifferences(live.settings, live.savedSettings));
+}
+
+// Save and Cancel need pending changes; plain Exit needs none (design 11.7).
+bool exitChoiceAllowed(const String& reason, unsigned pending) {
+  if (reason == "save" || reason == "cancel") return pending > 0;
+  if (reason == "exit") return pending == 0;
+  return false;
+}
+
 }  // namespace
 
 Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValueStore& store,
@@ -516,7 +539,11 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   });
   server_.on("/menu", HTTP_GET, [this] {
     onRequest();
-    if (requireLogin()) sendPage(kMenuPage);
+    if (requireLogin()) menuPage();
+  });
+  server_.on("/about", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) aboutPage();
   });
   server_.on("/main", HTTP_GET, [this] {
     onRequest();
@@ -589,7 +616,13 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   server_.on("/exit", HTTP_POST, [this] {
     onRequest();
     if (!requireLogin()) return;
-    if (applyExitChoice(server_.arg("reason"))) {
+    const String reason = server_.arg("reason");
+    // The exit choice must match the pending changes. The menu only offers matching choices (design 11.7).
+    if (!exitChoiceAllowed(reason, pendingCount(live_))) {
+      server_.send(409, "text/plain", "No matching pending changes. Return to the menu.");
+      return;
+    }
+    if (applyExitChoice(reason)) {
       exitPortal();
     } else {
       // A failed save keeps the AP open so the user can see the error and retry.
@@ -1022,12 +1055,11 @@ void Portal::factoryReset() {
 void Portal::energyPage() {
   // The poll is not user activity, so the page still times out when left idle (design 11.4).
   const char* body =
-      "<button type='button' class='btn bn' onclick='location.href=\"/menu\"'>Menu</button>"
-      "<button type='button' class='btn bk' onclick='location.href=\"/exit/confirm?reason=exit&back=main\"'>Exit</button>"
+      "<button type='button' class='btn bk' onclick='location.href=\"/menu\"'>Menu</button>"
       "<script>setInterval(function(){fetch('/energy/rows').then(function(r){return r.ok?r.text():null;})"
       ".then(function(t){if(t!==null)document.getElementById('eb').innerHTML=t;}).catch(function(){});},2000);</script>";
   if (!buildEnergyRows(live_, g_energyRows, sizeof(g_energyRows)) ||
-      !fillEnergyPage("#1fa3ec", "Energy", energyNotice(live_), g_energyRows, body)) {
+      !fillEnergyPage("#1fa3ec", "Cooler Energy", energyNotice(live_), g_energyRows, body)) {
     sendText(500, "energy page buffer too small");
     return;
   }
@@ -1097,21 +1129,22 @@ void Portal::energyReset() {
   redirect("/energy");
 }
 
-// reason sets the title, text and button. back is the page the Back button returns to.
+// Exit choices are reached only from the menu, so Back returns there. A choice that does not match the
+// pending changes goes back to the menu without a confirm page.
 void Portal::exitConfirm() {
   const String reason = server_.arg("reason");
-  const String back = server_.arg("back");
-  const char* backUrl = "/main";
-  if (back == "menu") backUrl = "/menu";
-  else if (back == "system") backUrl = "/system";
+  const unsigned pending = pendingCount(live_);
+  if (!exitChoiceAllowed(reason, pending)) {
+    redirect("/menu");
+    return;
+  }
+  const char* backUrl = "/menu";
 
   const char* title = "Exit?";
   const char* reasonId = "exit";
   const char* btnClass = "bn";
   const char* btnLabel = "Exit";
   char text[96];
-  const unsigned pending =
-      static_cast<unsigned>(settings::countDifferences(live_.settings, live_.savedSettings));
   if (reason == "save") {
     title = "Save &amp; Exit?";
     reasonId = "save";
@@ -1121,7 +1154,7 @@ void Portal::exitConfirm() {
   } else if (reason == "cancel") {
     title = "Cancel &amp; Exit?";
     reasonId = "cancel";
-    btnClass = "bk";
+    btnClass = "bo";
     btnLabel = "Cancel &amp; Exit";
     snprintf(text, sizeof(text), "Discard %u unsaved changes and close the web access point?", pending);
   } else {
@@ -1131,6 +1164,54 @@ void Portal::exitConfirm() {
            btnLabel, backUrl);
   sendPage(g_exitConfirmHtml);
 }
+
+// Menu page. Save and Cancel are enabled only with pending changes, and Exit only without them (design 11.7).
+void Portal::menuPage() {
+  const unsigned pending = pendingCount(live_);
+  char exitRows[768];
+  if (pending == 0) {
+    snprintf(exitRows, sizeof(exitRows),
+             "<button type='button' class='btn bg' disabled>Save &amp; Exit - no changes</button>"
+             "<button type='button' class='btn bo' disabled>Cancel &amp; Exit - no changes</button>"
+             "<button type='button' class='btn bn' onclick='location.href=\"/exit/confirm?reason=exit\"'>Exit</button>");
+  } else {
+    char count[16];
+    if (pending == 1) {
+      snprintf(count, sizeof(count), "1 change");
+    } else {
+      snprintf(count, sizeof(count), "%u changes", pending);
+    }
+    snprintf(exitRows, sizeof(exitRows),
+             "<button type='button' class='btn bg' onclick='location.href=\"/exit/confirm?reason=save\"'>Save &amp; Exit - save %s</button>"
+             "<button type='button' class='btn bo' onclick='location.href=\"/exit/confirm?reason=cancel\"'>Cancel &amp; Exit - discard %s</button>"
+             "<button type='button' class='btn bn' disabled>Exit</button>",
+             count, count);
+  }
+  if (snprintf(g_menuHtml, sizeof(g_menuHtml), kMenuTemplate, exitRows) >= static_cast<int>(sizeof(g_menuHtml))) {
+    sendText(500, "menu buffer too small");
+    return;
+  }
+  sendPage(g_menuHtml);
+}
+
+// About page. The build stamp is the compile time of this file, so it changes when this file is rebuilt.
+void Portal::aboutPage() {
+  char build[32];
+  snprintf(build, sizeof(build), "%s %s", __DATE__, __TIME__);
+  char link[256];
+  if (cfg::kProjectUrl[0] == '\0') {
+    snprintf(link, sizeof(link), "not set");
+  } else {
+    snprintf(link, sizeof(link), "<a href='%s'>%s</a>", cfg::kProjectUrl, cfg::kProjectUrl);
+  }
+  if (snprintf(g_aboutHtml, sizeof(g_aboutHtml), kAboutTemplate, cfg::kProjectName, cfg::kFwVersion, build,
+               link) >= static_cast<int>(sizeof(g_aboutHtml))) {
+    sendText(500, "about buffer too small");
+    return;
+  }
+  sendPage(g_aboutHtml);
+}
+
 
 void Portal::rebootDevice() {
   sendPage(kRebootPage);

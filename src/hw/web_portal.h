@@ -52,6 +52,8 @@ class Portal {
   void energyRows();
   void exitPortal();
   void exitConfirm();
+  void menuPage();
+  void aboutPage();
   bool applyExitChoice(const String& reason);
   bool saveSettings();
   void discardUnsaved();

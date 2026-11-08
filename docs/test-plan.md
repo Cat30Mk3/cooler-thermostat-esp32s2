@@ -176,14 +176,14 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 | N2-01 | PIN check (correct, wrong, empty) | only the correct PIN gives a session. |
 | N2-02 | Status JSON (fixed buffer) | fields as design 11.3. Alarm list in LED priority order. Empty list gives the single line "No Alarm". Output fits the buffer. |
 | N2-03 | Settings POST | same rules as N1-21. A rejected save changes nothing. |
-| N2-04 | AP timing | 30 s with no client closes the AP. 60 min of inactivity (default `apTimeoutMin`, set on the System page) closes it after a client connects. |
+| N2-04 | AP timing | 3 min with no client closes the AP. 60 min of inactivity (default `apTimeoutMin`, set on the System page) closes it after a client connects. |
 
 ### 2.2 Bench tests
 
 | ID | Test | Method | Pass criterion |
 |---|---|---|---|
 | B2-01 | AP opens | Press the AP button. | Yellow LED on. AP visible on the phone. Status: **PASS 2026-11-02** (user; run several times today and on earlier days). |
-| B2-02 | AP 30 s timeout | Press the button, connect nothing. | AP closes at 30 s ±2 s. Yellow LED off. Status: **PASS 2026-11-02** (user, stopwatch: 29.45 s). |
+| B2-02 | AP wait-for-client timeout | Press the button, connect nothing. | AP closes at 3 min ±2 s. Yellow LED off. Status: **PASS 2026-11-08** at 3 min (user, stopwatch). Earlier PASS 2026-11-02 at the old 30 s value (29.45 s). |
 | B2-03 | Login | Connect, get the captive redirect, enter a wrong PIN, then the correct one. | Wrong PIN refused. Correct PIN opens the main page. Status: **PASS 2026-11-02** for the wrong PIN (user: "Invalid Pin" shown). The correct-PIN step is not separately recorded; the user logs in again for each run. |
 | B2-04 | Inactivity and session | Leave the page idle for the configured timeout (60 min by default; set a short value such as 1 min on the System page first, then restore 60). Polls running. | AP closes after the timeout counted from the last user request. Status: **PASS 2026-11-02 at the old 5 min default.** Re-run at 60 min (and the 1 min setting) after the timeout change is flashed; not yet run. |
 | B2-05 | Live values | Watch the main page for 1 min. | Values update every 2 s and match the serial status. Status: **PASS 2026-11-02** (user: updates every 2 s, matches the CLI serial output). |

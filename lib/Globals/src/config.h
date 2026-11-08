@@ -13,6 +13,9 @@ constexpr const char* kFwVersion = "0.1.0-TEST";
 #else
 constexpr const char* kFwVersion = "0.1.0";
 #endif
+constexpr const char* kProjectName = "Cooler Thermostat";
+// Set to the GitHub repository URL once it is published. Empty shows "not set" on the About page.
+constexpr const char* kProjectUrl = "";
 
 // ---- Pins (design section 1) ------------------------------------------------
 constexpr uint8_t kPinApButton = 37;      // INPUT_PULLUP, active LOW
@@ -129,7 +132,7 @@ constexpr const char* kWdtLatchNvsKey = "wdt_latch";
 constexpr const char* kApSsid = "CoolerThermostat-AP";
 constexpr uint8_t kApChannel = 1;
 constexpr uint8_t kApMaxClients = 1;          // one browser at a time, as the matrix clock
-constexpr uint32_t kApWaitClientMs = 30000;   // AP closes if no client joins in this time
+constexpr uint32_t kApWaitClientMs = 180000;  // AP closes if no client joins in this time
 constexpr uint8_t kApTimeoutDefaultMin = 60;  // AP closes after this long with no request (persisted setting)
 constexpr uint8_t kApTimeoutMinMin = 1;
 constexpr uint8_t kApTimeoutMaxMin = 240;

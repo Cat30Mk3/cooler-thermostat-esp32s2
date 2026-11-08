@@ -1,4 +1,4 @@
-// AP session rules (design section 11.1): open on button, 30 s for a first client,
+// AP session rules (design section 11.1): open on button, 3 min for a first client,
 // inactivity timeout from the last touch (persisted setting, default 60 min), PIN login that keeps the AP open on a wrong entry.
 #include <stdint.h>
 #include <unity.h>
@@ -47,7 +47,7 @@ void test_client_extends_to_inactivity_limit(void) {
   s.pressButton(0);
   s.touch(10000);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(State::kConnected), static_cast<int>(s.state()));
-  // Well past the 30 s wait, but still inside the inactivity window from the touch.
+  // Well past the 3 min wait, but still inside the inactivity window from the touch.
   TEST_ASSERT_FALSE(s.tick(cfg::kApWaitClientMs + 10000u));
   TEST_ASSERT_TRUE(s.isOpen());
   TEST_ASSERT_TRUE(s.tick(10000u + s.inactivityMs()));

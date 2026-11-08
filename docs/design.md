@@ -517,7 +517,7 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 ### 11.1 Access point
 
 - Starts when the AP button is pressed (interrupt sets a flag, debounced in the loop). Yellow LED on while open.
-- Stays open for 30 s waiting for the first client (requirement section 14). If no client connects, the AP closes and the LED goes off.
+- Stays open for 3 min (`kApWaitClientMs`) waiting for the first client (raised from 30 s so the PIN can be entered on a slow connect). If no client connects, the AP closes and the LED goes off.
 - Once a client connects, the AP stays open while in use. It closes after the inactivity timeout with no user action (section 11.4), as in the matrix clock's `AP_Config_Portal` (`kInactivityMs`). Background status polls do not count as activity, so an idle open page still times out. Decided (Q1, revised 2026-10-30 after device test).
 - When the last connected client leaves (for example, the phone locks or switches to home Wi-Fi), the AP closes and the LED goes off. Login is cleared (D-98). A client that joins again must press the AP button, then log in.
 - Login: the matrix clock shows a random 4-digit PIN on its LED display. This device has no display, so a random PIN could not be shown. **(pending Q2)** Proposed: a fixed PIN and a WPA2 AP passphrase, both stored in the git-ignored `secrets.h`. The committed `secrets_template.h` has dummy values. Decided (Q2): WPA2 plus fixed PIN.
