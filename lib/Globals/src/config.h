@@ -15,7 +15,7 @@ constexpr const char* kFwVersion = "0.2.0";
 #endif
 constexpr const char* kProjectName = "Cooler Thermostat";
 // Set to the GitHub repository URL once it is published. Empty shows "not set" on the About page.
-constexpr const char* kProjectUrl = "";
+constexpr const char* kProjectUrl = "https://github.com/Cat30Mk3/cooler-thermostat-esp32s2";
 
 // ---- Pins (design section 1) ------------------------------------------------
 constexpr uint8_t kPinApButton = 37;      // INPUT_PULLUP, active LOW
