@@ -243,18 +243,16 @@ Status (2026-10-22): **Verified on hardware for current, with a method change at
 
 Each zone added or corrected under 10.1.5 adds its own test in the N3-11 style. The test name carries the zone label.
 
-Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 tests, native 141/141 passed). Firmware compiled with zero project warnings. B3-04..B3-09 are not yet run on hardware. Zone rules are not yet checked against an authoritative source.
+Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 tests, native 141/141 passed). Firmware compiled with zero project warnings. B3-05..B3-09 are not yet run on hardware. Zone rules are not yet checked against an authoritative source.
 
 ### 3.2 Bench tests
 
 | ID | Test | Method | Pass criterion |
 |---|---|---|---|
 | B3-01 | Energy against the meter | Fixed 12 V bulb load, 2 h. Compare the firmware continuous total against V × I from the meter readings over the same 2 h. | Within ±3% of the meter. |
-| B3-02 | Energy reset | Reset each total with confirmation. | Each clears only its own totals. Status: not run for the stamps. Each reset row must show "since" with the reset time; Today/Yesterday show the rollover time after midnight. |
-| B3-04 | Energy page live refresh and format | Open the Energy page, leave it open during a constant-ON run, and watch. Check one decimal in Wh and kWh, decimal points aligned in each column, and the `E=` value on the CLI status line matches Today Actual. | Values update without leaving the page. Status: not run (firmware compiled 2026-11-06, native tests pass). |
+| B3-02 | Energy reset | Reset each total with confirmation. | Each clears only its own totals. Each reset row shows "since" with the reset time; Today/Yesterday show the rollover time after midnight. Status: PASS 2026-11-08 (user). Reset and midnight rollover correct; Yesterday takes Today's values at midnight; the live page and the CLI `E=` field match Today Actual; the 2 s poll does not hold the AP open (2 min idle timeout tested). Live refresh and one-decimal Wh confirmed. kWh still needs a longer run. |
 | B3-03 | Power cut | Power cut 30 min into a run, then restore. | Totals restored to at least the last flush. Loss ≤ 10 min. |
-| B3-04 | Sync from this device (10.1.4) | Open the Clock page on a phone and press **Sync from this device**. Compare the DS3231 UTC shown on the device with the phone UTC. | Within 2 s. Clock valid. |
-| B3-05 | One-time RTC re-set after flashing | After flashing, sync once (B3-04). Check the DS3231 reads UTC, not local. | The UTC value matches the phone UTC. The local display shows the selected zone's offset. |
+| B3-05 | One-time RTC re-set after flashing | After flashing, sync once (B3-04 retired; B3-07 and B3-06 cover the UTC path). Check the DS3231 reads UTC, not local. | The UTC value matches the phone UTC. The local display shows the selected zone's offset. |
 | B3-10 | Main page live clock and zone | Open the main page. Compare the Clock row with the phone and with CLI `clock`. Check the zone name is appended (EST or EDT for Eastern) and changes with DST. Reboot and check again. | Clock row ticks each poll, matches local time, and ends with the zone name in effect (no separate tz row). Status: not run. |
 | B3-11 | Set Clock gating (D-96) | Open the Clock page. Check Set Clock is disabled (grey). Edit the date/time box: enabled (blue). Change the zone: still enabled, and the box still shows the typed digits. Set Clock: writes those digits in the selected zone, then disabled again after the page reloads. | Gating as stated. Status: not run. |
 | B3-14 | CLI clock and help | `clock` shows local time with the zone name (EST/EDT). `status` shows the same clock. `help` lists every command and settings key with its range, and the tzIndex labels. | Output as stated. Status: not run. |
