@@ -1,5 +1,8 @@
 #include "log_record.h"
 
+#include <stdio.h>
+#include <string.h>
+
 namespace logrec {
 
 namespace {
@@ -301,4 +304,100 @@ bool flushDue(bool pendingRecords, bool hasFlushed, uint32_t nowS, uint32_t last
     return !hasFlushed || nowS - lastFlushS >= minIntervalS;
 }
 
+namespace {
+
+// Days since 1970-01-01 to a civil date (proleptic Gregorian).
+void civilFromDays(int64_t z, int& year, int& month, int& day) {
+    z += 719468;
+    const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    const int64_t doe = z - era * 146097;
+    const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    const int64_t mp = (5 * doy + 2) / 153;
+    day = static_cast<int>(doy - (153 * mp + 2) / 5 + 1);
+    month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
+    year = static_cast<int>(yoe + era * 400 + (month <= 2 ? 1 : 0));
+}
+
+}  // namespace
+
+size_t csvHeader(char* out, size_t cap) {
+    static const char kHeader[] =
+        "timestamp_local,flags,temp_c,volts_v,current_a,power_w,on_seconds\n";
+    const size_t len = sizeof(kHeader) - 1;
+    if (out == nullptr || cap < len + 1) {
+        return 0;
+    }
+    memcpy(out, kHeader, len + 1);
+    return len;
+}
+
+size_t csvRow(const Record& r, int32_t offsetS, char* out, size_t cap) {
+    if (out == nullptr || cap < kCsvLineMax) {
+        return 0;
+    }
+    const int64_t local = static_cast<int64_t>(r.epoch) + offsetS;
+    const int64_t days = local >= 0 ? local / 86400 : -((-local + 86399) / 86400);
+    const int64_t secOfDay = local - days * 86400;
+    int year = 0, month = 0, day = 0;
+    civilFromDays(days, year, month, day);
+
+    const Sample& s = r.sample;
+    const char* tSign = s.tempCentiC < 0 ? "-" : "";
+    const int tAbs = s.tempCentiC < 0 ? -static_cast<int>(s.tempCentiC) : s.tempCentiC;
+    const char* aSign = s.milliAmps < 0 ? "-" : "";
+    const int aAbs = s.milliAmps < 0 ? -static_cast<int>(s.milliAmps) : s.milliAmps;
+
+    const int n = snprintf(out, cap, "%04d-%02d-%02d %02d:%02d,%u,%s%d.%02d,%u.%03u,%s%d.%03d,%u.%u,%u\n",
+                           year, month, day,
+                           static_cast<int>(secOfDay / 3600),
+                           static_cast<int>((secOfDay % 3600) / 60),
+                           static_cast<unsigned>(s.flags),
+                           tSign, tAbs / 100, tAbs % 100,
+                           static_cast<unsigned>(s.milliVolts / 1000), static_cast<unsigned>(s.milliVolts % 1000),
+                           aSign, aAbs / 1000, aAbs % 1000,
+                           static_cast<unsigned>(s.deciWatts / 10), static_cast<unsigned>(s.deciWatts % 10),
+                           static_cast<unsigned>(s.onSeconds));
+    if (n < 0 || static_cast<size_t>(n) >= cap) {
+        return 0;
+    }
+    return static_cast<size_t>(n);
+}
+
+size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, int32_t offsetS, char* out, size_t cap) {
+    if (c.ended) {
+        return 0;
+    }
+    if (!c.headerDone) {
+        c.headerDone = true;
+        return csvHeader(out, cap);
+    }
+    if (c.next >= c.count) {
+        const size_t got = read(ctx, c.offset, c.raw, sizeof(c.raw));
+        if (got < kHeaderBytes) {
+            c.ended = true;
+            return 0;
+        }
+        const size_t len = batchLength(c.raw[kHeaderBytes - 1]);
+        if (len == 0 || got < len) {
+            c.ended = true;
+            return 0;
+        }
+        uint8_t decoded = 0;
+        if (decodeBatch(c.raw, len, c.firstEpoch, c.samples, decoded) == 0) {
+            c.ended = true;
+            return 0;
+        }
+        c.count = decoded;
+        c.next = 0;
+        c.offset += static_cast<uint32_t>(len);
+    }
+    Record r;
+    r.epoch = c.firstEpoch + static_cast<uint32_t>(c.next) * kMinuteSeconds;
+    r.sample = c.samples[c.next];
+    c.next++;
+    return csvRow(r, offsetS, out, cap);
+}
+
 }  // namespace logrec
+

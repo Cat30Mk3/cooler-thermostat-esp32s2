@@ -327,6 +327,118 @@ void test_n4_11_flush_rate_limit_needs_new_records_and_interval(void) {
   TEST_ASSERT_TRUE(flushDue(true, true, 1000 + min, 1000, min));
 }
 
+struct FakeFile {
+  const uint8_t* data;
+  size_t len;
+  size_t maxRequest;
+};
+
+static size_t fakeRead(void* ctx, uint32_t offset, uint8_t* buf, size_t n) {
+  FakeFile* f = static_cast<FakeFile*>(ctx);
+  if (n > f->maxRequest) f->maxRequest = n;
+  if (offset >= f->len) return 0;
+  const size_t avail = f->len - offset;
+  const size_t take = n < avail ? n : avail;
+  memcpy(buf, f->data + offset, take);
+  return take;
+}
+
+// Writes `batches` full batches of consecutive minutes starting at `baseEpoch`.
+static size_t buildFile(uint8_t* data, size_t cap, uint32_t baseEpoch, size_t batches) {
+  size_t len = 0;
+  for (size_t b = 0; b < batches; b++) {
+    Sample s[kMaxSamples];
+    for (uint8_t i = 0; i < kMaxSamples; i++) s[i] = makeSample(i);
+    const uint32_t first = baseEpoch + static_cast<uint32_t>(b * kMaxSamples) * kMinuteSeconds;
+    const size_t w = encodeBatch(first, s, kMaxSamples, data + len, cap - len);
+    if (w == 0) return 0;
+    len += w;
+  }
+  return len;
+}
+
+static size_t countCsvRows(CsvCursor& c, FakeFile& f, int32_t offsetS, char* line, size_t cap) {
+  size_t lines = 0;
+  size_t n;
+  while ((n = csvNext(c, fakeRead, &f, offsetS, line, cap)) > 0) {
+    lines++;
+  }
+  return lines;
+}
+
+void test_n4_12_csv_streams_a_full_day_with_fixed_reads(void) {
+  static uint8_t data[144 * kMaxBatchBytes];  // 1440 records, 144 batches (one day)
+  const uint32_t base = 1704067200u;          // 2024-01-01 00:00 UTC
+  const size_t len = buildFile(data, sizeof(data), base, 144);
+  TEST_ASSERT_EQUAL_UINT32(144 * kMaxBatchBytes, len);
+
+  FakeFile f{data, len, 0};
+  CsvCursor c{};
+  char line[kCsvLineMax];
+  size_t lines = 0;
+  size_t lastLen = 0;
+  size_t n;
+  while ((n = csvNext(c, fakeRead, &f, 0, line, sizeof(line))) > 0) {
+    lines++;
+    lastLen = n;
+  }
+  TEST_ASSERT_EQUAL_UINT32(1 + 1440, lines);     // header + one row per minute record
+  TEST_ASSERT_TRUE(f.maxRequest <= kMaxBatchBytes);  // never asks for more than one batch
+  TEST_ASSERT_TRUE(sizeof(CsvCursor) < 256);     // fixed-size cursor, independent of file length
+  TEST_ASSERT_TRUE(lastLen > 0);
+  TEST_ASSERT_EQUAL_UINT32(static_cast<uint32_t>(c.offset), static_cast<uint32_t>(len));
+}
+
+void test_n4_15_csv_local_timestamp_and_signed_fields(void) {
+  char line[kCsvLineMax];
+  TEST_ASSERT_EQUAL_UINT32(strlen("timestamp_local,flags,temp_c,volts_v,current_a,power_w,on_seconds\n"),
+                           csvHeader(line, sizeof(line)));
+
+  Record r{};
+  r.epoch = 1704067200u;  // 2024-01-01 00:00 UTC
+  r.sample.flags = 3;
+  r.sample.tempCentiC = -1250;
+  r.sample.milliVolts = 12050;
+  r.sample.milliAmps = -2500;
+  r.sample.deciWatts = 1234;
+  r.sample.onSeconds = 40;
+
+  // UTC-5 (EST) crosses midnight back to the previous day.
+  TEST_ASSERT_TRUE(csvRow(r, -18000, line, sizeof(line)) > 0);
+  TEST_ASSERT_EQUAL_STRING("2023-12-31 19:00,3,-12.50,12.050,-2.500,123.4,40\n", line);
+
+  // UTC+1 stays on the same date.
+  TEST_ASSERT_TRUE(csvRow(r, 3600, line, sizeof(line)) > 0);
+  TEST_ASSERT_EQUAL_STRING("2024-01-01 01:00,3,-12.50,12.050,-2.500,123.4,40\n", line);
+
+  // A negative value between 0 and -1 keeps its sign.
+  r.sample.tempCentiC = -5;
+  TEST_ASSERT_TRUE(csvRow(r, 0, line, sizeof(line)) > 0);
+  TEST_ASSERT_EQUAL_STRING("2024-01-01 00:00,3,-0.05,12.050,-2.500,123.4,40\n", line);
+
+  // Output buffer too small returns 0.
+  TEST_ASSERT_EQUAL_UINT32(0, csvRow(r, 0, line, 10));
+}
+
+void test_n4_16_reader_stops_at_torn_or_corrupt_batch(void) {
+  static uint8_t data[3 * kMaxBatchBytes];
+  const uint32_t base = 1704067200u;
+  char line[kCsvLineMax];
+
+  // Last batch torn: only the header and the two complete batches (20 rows) are returned.
+  size_t len = buildFile(data, sizeof(data), base, 3);
+  FakeFile torn{data, len - 5, 0};
+  CsvCursor c1{};
+  TEST_ASSERT_EQUAL_UINT32(1 + 20, countCsvRows(c1, torn, 0, line, sizeof(line)));
+
+  // Last batch has a flipped byte: CRC fails, so the stream ends there too.
+  len = buildFile(data, sizeof(data), base, 3);
+  data[2 * kMaxBatchBytes + 20] ^= 0x01;
+  FakeFile corrupt{data, len, 0};
+  CsvCursor c2{};
+  TEST_ASSERT_EQUAL_UINT32(1 + 20, countCsvRows(c2, corrupt, 0, line, sizeof(line)));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc16_known_answer);
@@ -344,6 +456,9 @@ int main(void) {
   RUN_TEST(test_n4_11_partial_batch_flush_writes_pending_records);
   RUN_TEST(test_n4_11_full_buffer_signals_flush_at_ten_records);
   RUN_TEST(test_n4_11_flush_rate_limit_needs_new_records_and_interval);
+  RUN_TEST(test_n4_12_csv_streams_a_full_day_with_fixed_reads);
+  RUN_TEST(test_n4_15_csv_local_timestamp_and_signed_fields);
+  RUN_TEST(test_n4_16_reader_stops_at_torn_or_corrupt_batch);
   return UNITY_END();
 }
 

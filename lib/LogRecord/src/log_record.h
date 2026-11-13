@@ -145,4 +145,31 @@ size_t batchFlush(BatchBuffer& b, uint8_t* out, size_t outCap);
 bool flushDue(bool pendingRecords, bool hasFlushed, uint32_t nowS, uint32_t lastFlushS,
               uint32_t minIntervalS);
 
+// CSV export (design 9.5, D-106, D-112). Lines are ended with '\n'. `offsetS` is the local
+// UTC offset in seconds at that instant, from the running zone rules.
+// `cap` must be at least kCsvLineMax bytes.
+constexpr size_t kCsvLineMax = 96;
+size_t csvHeader(char* out, size_t cap);
+size_t csvRow(const Record& r, int32_t offsetS, char* out, size_t cap);
+
+// Reads `n` bytes at file `offset` into `buf`. Returns the bytes actually read.
+typedef size_t (*ReadFn)(void* ctx, uint32_t offset, uint8_t* buf, size_t n);
+
+// Streaming state for one log file. Holds one decoded batch, so RAM use is fixed (N4-12).
+struct CsvCursor {
+    uint32_t offset;                  // file offset of the next batch to read
+    uint8_t raw[kMaxBatchBytes];      // bytes of the batch being decoded
+    Sample samples[kMaxSamples];
+    uint32_t firstEpoch;
+    uint8_t count;
+    uint8_t next;                     // index of the next sample to emit
+    bool headerDone;
+    bool ended;
+};
+
+// Writes the next line (header first, then one row per record) into `out`.
+// Returns the line length, or 0 at the end of the valid data. A batch that fails its
+// length or CRC check ends the stream, so a torn batch at the end is never emitted (N4-16).
+size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, int32_t offsetS, char* out, size_t cap);
+
 }  // namespace logrec
