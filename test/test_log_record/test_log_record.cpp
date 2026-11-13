@@ -592,6 +592,37 @@ void test_n4_18_streaming_decimator_matches_batch(void) {
   TEST_ASSERT_FALSE(decimatorFinish(d, p));
 }
 
+void test_n4_19_record_reader_yields_in_order_and_stops_at_torn_batch(void) {
+  static uint8_t data[2 * kMaxBatchBytes];
+  const uint32_t base = 1704067200u;
+  const size_t len = buildFile(data, sizeof(data), base, 2);
+  TEST_ASSERT_EQUAL_UINT32(2 * kMaxBatchBytes, len);
+
+  {
+    FakeFile f{data, len, 0};
+    CsvCursor c{};
+    Record r;
+    uint32_t count = 0;
+    while (recordNext(c, fakeRead, &f, r)) {
+      TEST_ASSERT_EQUAL_UINT32(base + count * kMinuteSeconds, r.epoch);
+      count++;
+    }
+    TEST_ASSERT_EQUAL_UINT32(2 * kMaxSamples, count);
+    TEST_ASSERT_FALSE(recordNext(c, fakeRead, &f, r));  // stays ended
+  }
+  {
+    // Cut the second batch short: only the first batch's 10 records are valid.
+    FakeFile f{data, len - 1, 0};
+    CsvCursor c{};
+    Record r;
+    uint32_t count = 0;
+    while (recordNext(c, fakeRead, &f, r)) {
+      count++;
+    }
+    TEST_ASSERT_EQUAL_UINT32(kMaxSamples, count);
+  }
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc16_known_answer);
@@ -617,6 +648,7 @@ int main(void) {
   RUN_TEST(test_n4_14_autoscale_covers_visible_data_with_margin);
   RUN_TEST(test_n4_17_channel_values_and_scales_for_trend);
   RUN_TEST(test_n4_18_streaming_decimator_matches_batch);
+  RUN_TEST(test_n4_19_record_reader_yields_in_order_and_stops_at_torn_batch);
   return UNITY_END();
 }
 

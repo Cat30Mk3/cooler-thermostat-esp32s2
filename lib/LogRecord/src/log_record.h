@@ -204,6 +204,10 @@ struct CsvCursor {
     bool ended;
 };
 
+// Yields the next valid record in file order. Returns false at the end of the valid data;
+// a batch that fails its length or CRC check ends the stream (N4-16, N4-19).
+bool recordNext(CsvCursor& c, ReadFn read, void* ctx, Record& out);
+
 // Writes the next line (header first, then one row per record) into `out`.
 // Returns the line length, or 0 at the end of the valid data. A batch that fails its
 // length or CRC check ends the stream, so a torn batch at the end is never emitted (N4-16).

@@ -419,6 +419,36 @@ size_t csvRow(const Record& r, int32_t offsetS, char* out, size_t cap) {
     return static_cast<size_t>(n);
 }
 
+bool recordNext(CsvCursor& c, ReadFn read, void* ctx, Record& out) {
+    if (c.ended) {
+        return false;
+    }
+    if (c.next >= c.count) {
+        const size_t got = read(ctx, c.offset, c.raw, sizeof(c.raw));
+        if (got < kHeaderBytes) {
+            c.ended = true;
+            return false;
+        }
+        const size_t len = batchLength(c.raw[kHeaderBytes - 1]);
+        if (len == 0 || got < len) {
+            c.ended = true;
+            return false;
+        }
+        uint8_t decoded = 0;
+        if (decodeBatch(c.raw, len, c.firstEpoch, c.samples, decoded) == 0) {
+            c.ended = true;
+            return false;
+        }
+        c.count = decoded;
+        c.next = 0;
+        c.offset += static_cast<uint32_t>(len);
+    }
+    out.epoch = c.firstEpoch + static_cast<uint32_t>(c.next) * kMinuteSeconds;
+    out.sample = c.samples[c.next];
+    c.next++;
+    return true;
+}
+
 size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, OffsetFn offsetOf, void* offsetCtx,
                char* out, size_t cap) {
     if (c.ended) {
@@ -428,30 +458,10 @@ size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, OffsetFn offsetOf, void* of
         c.headerDone = true;
         return csvHeader(out, cap);
     }
-    if (c.next >= c.count) {
-        const size_t got = read(ctx, c.offset, c.raw, sizeof(c.raw));
-        if (got < kHeaderBytes) {
-            c.ended = true;
-            return 0;
-        }
-        const size_t len = batchLength(c.raw[kHeaderBytes - 1]);
-        if (len == 0 || got < len) {
-            c.ended = true;
-            return 0;
-        }
-        uint8_t decoded = 0;
-        if (decodeBatch(c.raw, len, c.firstEpoch, c.samples, decoded) == 0) {
-            c.ended = true;
-            return 0;
-        }
-        c.count = decoded;
-        c.next = 0;
-        c.offset += static_cast<uint32_t>(len);
-    }
     Record r;
-    r.epoch = c.firstEpoch + static_cast<uint32_t>(c.next) * kMinuteSeconds;
-    r.sample = c.samples[c.next];
-    c.next++;
+    if (!recordNext(c, read, ctx, r)) {
+        return 0;
+    }
     return csvRow(r, offsetOf(offsetCtx, r.epoch), out, cap);
 }
 
