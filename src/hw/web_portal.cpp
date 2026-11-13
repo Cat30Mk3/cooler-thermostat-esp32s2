@@ -615,9 +615,11 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
     onRequest();
     if (requireLogin()) trendPage();
   });
-  // Like /energy/rows, a poll is not user activity (design 11.4).
+  // A user pan, zoom or select (u=1) counts as activity. The 30 s refresh does not, so an idle page still times out (design 11.4).
   server_.on("/trend/data", HTTP_GET, [this] {
-    if (requireLoginApi()) trendData();
+    if (!requireLoginApi()) return;
+    if (server_.hasArg("u")) onRequest();
+    trendData();
   });
   server_.on("/log.csv", HTTP_GET, [this] {
     onRequest();
@@ -1139,9 +1141,9 @@ function draw(){
   cx.stroke();}
  plot(1,r1,data.s1,'#1fa3ec');plot(2,r2,data.s2,'#e65100');
 }
-function load(){
+function load(auto){
  if(!OK||busy)return;busy=true;
- var u='/trend/data?ch1='+c1.value+'&ch2='+c2.value+'&span='+sec()+'&to='+(follow?0:end);
+ var u='/trend/data?ch1='+c1.value+'&ch2='+c2.value+'&span='+sec()+'&to='+(follow?0:end)+(auto?'':'&u=1');
  fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
  .then(function(j){data=j;now=j.now;if(follow)end=now;clamp();msg('');syncUi();draw();})
  .catch(function(e){msg('Trend data not available ('+e.message+').');})
@@ -1154,12 +1156,12 @@ cv.addEventListener('pointermove',function(e){if(!drag)return;var pw=cv.clientWi
 cv.addEventListener('pointerup',endDrag);
 cv.addEventListener('pointercancel',endDrag);
 sc.addEventListener('input',function(){var lo=now-RET+sec(),d=now-lo;follow=(+sc.value>=1000);end=follow?now:lo+d*sc.value/1000;});
-sc.addEventListener('change',load);
+sc.addEventListener('change',function(){load();});
 document.getElementById('zo').onclick=function(){zoom(1);};
 document.getElementById('zi').onclick=function(){zoom(-1);};
 document.getElementById('lt').onclick=function(){follow=true;load();};
-c1.onchange=load;c2.onchange=load;
-if(OK){load();setInterval(function(){if(follow)load();},30000);}
+c1.onchange=function(){load();};c2.onchange=function(){load();};
+if(OK){load(true);setInterval(function(){if(follow)load(true);},30000);}
 </script></body></html>)HTML";
 
 char g_trendHtml[sizeof(kTrendTemplate) + 1024];
