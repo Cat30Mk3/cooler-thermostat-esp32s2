@@ -1316,8 +1316,8 @@ void Portal::trendData() {
                              static_cast<uint8_t>(ch2), sendChunk, &server_);
 }
 
-// Full log as CSV, sent as a download (design 11.7). The type is octet-stream so iOS Safari saves the file
-// instead of showing it as a text page (it saved as "text" with text/csv).
+// Full log as CSV, sent as a download (design 11.7). Content-Disposition asks for a file save. The type is
+// text/csv so iOS Safari keeps the .csv extension. The octet-stream type saved the file with no extension.
 void Portal::logCsv() {
   flushLog();
   const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
@@ -1326,7 +1326,7 @@ void Portal::logCsv() {
   size_t total = 0;
   log_export::streamCsv(log_, zone, countBytes, &total);
   server_.setContentLength(total);
-  server_.send(200, "application/octet-stream", "");
+  server_.send(200, "text/csv", "");
   CappedSend out{&server_, total, 0};
   log_export::streamCsv(log_, zone, sendCapped, &out);
   while (out.sent < total) {
