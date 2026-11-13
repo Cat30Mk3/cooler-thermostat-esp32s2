@@ -57,6 +57,10 @@ constexpr float kEnergyNominalOnW = 45.6f;        // 3.8 A x 12 V, used until th
 constexpr uint32_t kEnergyFlushS = 600;           // NVS flush interval, 10 min (Q5, A18)
 constexpr const char* kEnergyNvsKey = "energy";   // one text record, see energy::encode
 constexpr size_t kEnergyRecordCap = 256;          // buffer for the energy record text
+
+// ---- Minute log (design section 9, Phase 4) ---------------------------------
+constexpr uint32_t kLogRecordsPerFile = 1440;     // one file holds 24 h of minute records (9.2)
+constexpr uint32_t kLogFlushMinIntervalS = 60;    // partial batch flush at most this often (risk 33)
 constexpr int kClockMaxYear = 2099;
 constexpr uint32_t kClockSyncMinUnix = 1704067200u;  // 2024-01-01 00:00 UTC, device sync range
 constexpr uint32_t kClockSyncMaxUnix = 4102444800u;  // 2100-01-01 00:00 UTC, device sync range

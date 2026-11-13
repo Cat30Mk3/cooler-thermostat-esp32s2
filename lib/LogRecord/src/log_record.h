@@ -111,4 +111,38 @@ struct Summary {
 // (contiguous, one minute earlier) had bit 0 OFF. The previous record may lie before the window.
 Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpoch);
 
+// Two-file rotation (design 9.2). `current` is 0 or 1; `count` is the records in it.
+struct Rotation {
+    uint8_t current;
+    uint32_t count;
+};
+
+struct Append {
+    uint8_t target;      // file to write the record into
+    bool eraseTarget;    // true when the target is the older file, to erase before writing
+};
+
+// Adds one record. When the current file already holds `recordsPerFile` records,
+// the other file becomes current and is erased first.
+Append rotationAppend(Rotation& r, uint32_t recordsPerFile);
+
+// Batch buffer for the records not yet written to flash (design 9.2, 9.4).
+struct BatchBuffer {
+    Sample samples[kMaxSamples];
+    uint32_t firstEpoch;
+    uint8_t count;
+};
+
+// Adds a record. Returns true when the buffer is full and should be flushed.
+bool batchPush(BatchBuffer& b, uint32_t epoch, const Sample& s);
+
+// Encodes the pending records (1 to 10, a partial batch is allowed) into `out` and clears
+// the buffer. Returns bytes written, or 0 if empty or `outCap` is too small (buffer unchanged).
+size_t batchFlush(BatchBuffer& b, uint8_t* out, size_t outCap);
+
+// True when a partial-batch flush may run: there are pending records, and either no flush
+// has happened yet or at least `minIntervalS` seconds have passed since the last one (risk 33).
+bool flushDue(bool pendingRecords, bool hasFlushed, uint32_t nowS, uint32_t lastFlushS,
+              uint32_t minIntervalS);
+
 }  // namespace logrec

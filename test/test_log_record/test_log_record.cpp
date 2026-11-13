@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "log_record.h"
+#include "config.h"
 
 using namespace logrec;
 
@@ -257,6 +258,75 @@ void test_n4_09_decimation_gives_five_minute_averages(void) {
   TEST_ASSERT_EQUAL_INT16(3000, pts[2].tempCentiC);
 }
 
+void test_n4_10_rotation_switches_at_1440_records_and_erases_the_other_file(void) {
+  Rotation r{0, 0};
+  const uint32_t perFile = cfg::kLogRecordsPerFile;
+  for (uint32_t i = 0; i < perFile; i++) {
+    Append a = rotationAppend(r, perFile);
+    TEST_ASSERT_EQUAL_UINT8(0, a.target);
+    TEST_ASSERT_FALSE(a.eraseTarget);
+  }
+  // Record 1441 goes to file 1, which is erased first.
+  Append sw = rotationAppend(r, perFile);
+  TEST_ASSERT_EQUAL_UINT8(1, sw.target);
+  TEST_ASSERT_TRUE(sw.eraseTarget);
+  for (uint32_t i = 1; i < perFile; i++) {
+    Append a = rotationAppend(r, perFile);
+    TEST_ASSERT_EQUAL_UINT8(1, a.target);
+    TEST_ASSERT_FALSE(a.eraseTarget);
+  }
+  // Next switch back to file 0.
+  sw = rotationAppend(r, perFile);
+  TEST_ASSERT_EQUAL_UINT8(0, sw.target);
+  TEST_ASSERT_TRUE(sw.eraseTarget);
+}
+
+void test_n4_11_partial_batch_flush_writes_pending_records(void) {
+  BatchBuffer b{};
+  Sample s[3];
+  for (uint8_t i = 0; i < 3; i++) s[i] = makeSample(i);
+  TEST_ASSERT_FALSE(batchPush(b, 600u, s[0]));
+  TEST_ASSERT_FALSE(batchPush(b, 660u, s[1]));
+  TEST_ASSERT_FALSE(batchPush(b, 720u, s[2]));
+
+  uint8_t out[kMaxBatchBytes];
+  // Too small an output buffer: nothing is written and the pending records stay.
+  TEST_ASSERT_EQUAL_UINT32(0, batchFlush(b, out, 10));
+  TEST_ASSERT_EQUAL_UINT8(3, b.count);
+
+  const size_t n = batchFlush(b, out, sizeof(out));
+  TEST_ASSERT_EQUAL_UINT32(batchLength(3), n);
+  TEST_ASSERT_EQUAL_UINT8(0, b.count);
+
+  Sample back[kMaxSamples];
+  uint32_t epoch = 0;
+  uint8_t count = 0;
+  TEST_ASSERT_EQUAL_UINT32(n, decodeBatch(out, n, epoch, back, count));
+  TEST_ASSERT_EQUAL_UINT32(600u, epoch);
+  TEST_ASSERT_EQUAL_UINT8(3, count);
+  for (uint8_t i = 0; i < 3; i++) expectSampleEq(s[i], back[i]);
+
+  // Empty buffer: nothing to write.
+  TEST_ASSERT_EQUAL_UINT32(0, batchFlush(b, out, sizeof(out)));
+}
+
+void test_n4_11_full_buffer_signals_flush_at_ten_records(void) {
+  BatchBuffer b{};
+  Sample s = makeSample(1);
+  for (uint32_t i = 0; i < kMaxSamples - 1; i++) {
+    TEST_ASSERT_FALSE(batchPush(b, 60u * i, s));
+  }
+  TEST_ASSERT_TRUE(batchPush(b, 60u * (kMaxSamples - 1), s));
+}
+
+void test_n4_11_flush_rate_limit_needs_new_records_and_interval(void) {
+  const uint32_t min = cfg::kLogFlushMinIntervalS;
+  TEST_ASSERT_FALSE(flushDue(false, false, 1000, 0, min));  // nothing pending
+  TEST_ASSERT_TRUE(flushDue(true, false, 1000, 0, min));    // first flush ever
+  TEST_ASSERT_FALSE(flushDue(true, true, 1030, 1000, min)); // inside the interval
+  TEST_ASSERT_TRUE(flushDue(true, true, 1000 + min, 1000, min));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc16_known_answer);
@@ -270,6 +340,10 @@ int main(void) {
   RUN_TEST(test_n4_07_summary_on_time_percentage);
   RUN_TEST(test_n4_08_summary_min_and_max_temperature);
   RUN_TEST(test_n4_09_decimation_gives_five_minute_averages);
+  RUN_TEST(test_n4_10_rotation_switches_at_1440_records_and_erases_the_other_file);
+  RUN_TEST(test_n4_11_partial_batch_flush_writes_pending_records);
+  RUN_TEST(test_n4_11_full_buffer_signals_flush_at_ten_records);
+  RUN_TEST(test_n4_11_flush_rate_limit_needs_new_records_and_interval);
   return UNITY_END();
 }
 

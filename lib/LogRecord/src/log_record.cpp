@@ -259,4 +259,46 @@ Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpo
     return s;
 }
 
+Append rotationAppend(Rotation& r, uint32_t recordsPerFile) {
+    Append a{};
+    if (r.count >= recordsPerFile) {
+        r.current = static_cast<uint8_t>(r.current ^ 1u);
+        r.count = 0;
+        a.eraseTarget = true;
+    }
+    r.count++;
+    a.target = r.current;
+    return a;
+}
+
+bool batchPush(BatchBuffer& b, uint32_t epoch, const Sample& s) {
+    if (b.count >= kMaxSamples) {
+        return true;
+    }
+    if (b.count == 0) {
+        b.firstEpoch = epoch;
+    }
+    b.samples[b.count++] = s;
+    return b.count >= kMaxSamples;
+}
+
+size_t batchFlush(BatchBuffer& b, uint8_t* out, size_t outCap) {
+    if (b.count == 0) {
+        return 0;
+    }
+    const size_t written = encodeBatch(b.firstEpoch, b.samples, b.count, out, outCap);
+    if (written > 0) {
+        b.count = 0;
+    }
+    return written;
+}
+
+bool flushDue(bool pendingRecords, bool hasFlushed, uint32_t nowS, uint32_t lastFlushS,
+              uint32_t minIntervalS) {
+    if (!pendingRecords) {
+        return false;
+    }
+    return !hasFlushed || nowS - lastFlushS >= minIntervalS;
+}
+
 }  // namespace logrec
