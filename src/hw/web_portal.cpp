@@ -1112,6 +1112,8 @@ constexpr char kTrendTemplate[] = R"HTML(<!doctype html><html><head><meta charse
 <script>
 var OK=%s;
 var SP=[1,3,6,12,24,48],HR=3600,RET=172800,W0=46,W1=46,H0=8,H1=22;
+// Smallest axis span per quantity (index = channel id: 1 temp, 2 volts, 3 current, 4 power), so flat traces stay readable.
+var MINSPAN=[0,0.5,0.2,0.1,1];
 var span=2,follow=true,end=0,now=0,data=null,busy=false,drag=null;
 var cv=document.getElementById('g'),cx=cv.getContext('2d'),sc=document.getElementById('sc');
 var c1=document.getElementById('c1'),c2=document.getElementById('c2');
@@ -1120,19 +1122,19 @@ function msg(t){var m=document.getElementById('m');m.textContent=t;m.style.displ
 function clamp(){var lo=now-RET+sec();if(end>now)end=now;if(end<lo)end=lo;}
 function syncUi(){document.getElementById('sl').textContent=SP[span]+' h';var lo=now-RET+sec(),d=now-lo;sc.value=d>0?Math.round(1000*(end-lo)/d):1000;}
 function lab(t){var d=new Date((t+data.o)*1000),p=function(n){return('0'+n).slice(-2);};var hm=p(d.getUTCHours())+':'+p(d.getUTCMinutes());return sec()>=86400?(d.getUTCMonth()+1)+'/'+d.getUTCDate()+' '+hm:hm;}
-function rng(pts,k,f){if(!f)return null;var lo=1e300,hi=-1e300;for(var i=0;i<pts.length;i++){var v=pts[i][k];if(v===null)continue;v=v/f;if(v<lo)lo=v;if(v>hi)hi=v;}if(lo>hi)return null;if(hi-lo<1e-9){lo-=0.5;hi+=0.5;}else{var p=(hi-lo)*0.05;lo-=p;hi+=p;}return [lo,hi];}
+function rng(pts,k,f,ch){if(!f)return null;var lo=1e300,hi=-1e300;for(var i=0;i<pts.length;i++){var v=pts[i][k];if(v===null)continue;v=v/f;if(v<lo)lo=v;if(v>hi)hi=v;}if(lo>hi)return null;var p=(hi-lo)*0.05;lo-=p;hi+=p;var m=MINSPAN[ch];if(hi-lo<m){var mid=(lo+hi)/2;lo=mid-m/2;hi=mid+m/2;}var s=hi-lo;return [lo,hi,s<1?2:s<10?1:0];}
 function draw(){
  var W=cv.clientWidth,H=cv.clientHeight;cv.width=W;cv.height=H;
  cx.clearRect(0,0,W,H);cx.font='11px sans-serif';cx.textBaseline='middle';
  var pw=W-W0-W1,ph=H-H0-H1,s=sec(),x0=end-s,pts=data?data.p:[];
  if(!pts.length){cx.fillStyle='#555';cx.textAlign='left';cx.fillText('No data for this period',W0,H/2);return;}
- var r1=rng(pts,1,data.s1),r2=rng(pts,2,data.s2);
+ var r1=rng(pts,1,data.s1,+c1.value),r2=rng(pts,2,data.s2,+c2.value);
  function X(t){return W0+(t-x0)/s*pw;}
  function Y(v,r){return H0+ph-(v-r[0])/(r[1]-r[0])*ph;}
  cx.strokeStyle='#eee';cx.lineWidth=1;
  for(var g=0;g<=4;g++){var y=H0+ph*g/4;cx.beginPath();cx.moveTo(W0,y);cx.lineTo(W0+pw,y);cx.stroke();
-  if(r1){cx.fillStyle='#1fa3ec';cx.textAlign='right';cx.fillText((r1[1]-(r1[1]-r1[0])*g/4).toFixed(1),W0-4,y);}
-  if(r2){cx.fillStyle='#e65100';cx.textAlign='left';cx.fillText((r2[1]-(r2[1]-r2[0])*g/4).toFixed(1),W0+pw+4,y);}}
+  if(r1){cx.fillStyle='#1fa3ec';cx.textAlign='right';  cx.fillText((r1[1]-(r1[1]-r1[0])*g/4).toFixed(r1[2]),W0-4,y);}
+    if(r2){cx.fillStyle='#e65100';cx.textAlign='left';cx.fillText((r2[1]-(r2[1]-r2[0])*g/4).toFixed(r2[2]),W0+pw+4,y);}}
  cx.fillStyle='#777';cx.textAlign='center';cx.textBaseline='top';
  for(var k=0;k<=4;k++){cx.fillText(lab(x0+s*k/4),W0+pw*k/4,H0+ph+4);}
  function plot(k,r,f,col){if(!r)return;cx.strokeStyle=col;cx.lineWidth=1.5;cx.beginPath();var pen=false;
