@@ -1099,7 +1099,7 @@ void Portal::energyRows() {
 
 // Trend page (design 11.7). The page draws the graph from /trend/data. The summary is built once per page load.
 // Trend JSON and CSV are sent in chunks, so they need no full-size buffer.
-constexpr char kTrendTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Trend</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}h2{font-size:1em;color:#555;margin:12px 0 4px;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}th{text-align:left;color:#555;font-size:.85em;}td.n{text-align:right;font-variant-numeric:tabular-nums;}select{padding:6px;border:2px solid #ccc;border-radius:4px;font-size:.95em;background:#fff;flex:1;min-width:0;}.s1{border-color:#1fa3ec;}.s2{border-color:#e65100;}.row{display:flex;gap:8px;align-items:center;margin:6px 0;}.zb{background:#fff;border:1px solid #888;border-radius:4px;padding:3px 5px;cursor:pointer;line-height:0;}.zl{flex:1;text-align:center;font-weight:bold;color:#555;}.lt{background:#1fa3ec;color:#fff;border:0;border-radius:4px;padding:8px 10px;font-size:.9em;cursor:pointer;}canvas{width:100%%;height:240px;display:block;touch-action:pan-y;background:#fafafa;border:1px solid #ddd;border-radius:4px;}input[type=range]{width:100%%;margin:6px 0;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}</style></head><body><div class='c'><h1>Cooler Trend</h1><div class='bdy'>%s
+constexpr char kTrendTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Trend</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}h2{font-size:1em;color:#555;margin:12px 0 4px;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}th{text-align:left;color:#555;font-size:.85em;}th.n{text-align:right;}td.n{text-align:right;font-variant-numeric:tabular-nums;}select{padding:6px;border:2px solid #ccc;border-radius:4px;font-size:.95em;background:#fff;flex:1;min-width:0;}.s1{border-color:#1fa3ec;}.s2{border-color:#e65100;}.row{display:flex;gap:8px;align-items:center;margin:6px 0;}.zb{background:#fff;border:1px solid #888;border-radius:4px;padding:3px 5px;cursor:pointer;line-height:0;}.zl{flex:1;text-align:center;font-weight:bold;color:#555;}.lt{background:#1fa3ec;color:#fff;border:0;border-radius:4px;padding:8px 10px;font-size:.9em;cursor:pointer;}canvas{width:100%%;height:240px;display:block;touch-action:pan-y;background:#fafafa;border:1px solid #ddd;border-radius:4px;}input[type=range]{width:100%%;margin:6px 0;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}</style></head><body><div class='c'><h1>Cooler Trend</h1><div class='bdy'>%s
 <div class='row'><select id='c1' class='s1'><option value='0'>None</option><option value='1' selected>Temperature (&deg;C)</option><option value='2'>12 V (V)</option><option value='3'>Current (A)</option><option value='4'>Power (W)</option></select><select id='c2' class='s2'><option value='0' selected>None</option><option value='1'>Temperature (&deg;C)</option><option value='2'>12 V (V)</option><option value='3'>Current (A)</option><option value='4'>Power (W)</option></select></div>
 <div class='row'><button class='zb' id='zo' title='Zoom out'><svg width='22' height='22' viewBox='0 0 24 24'><circle cx='10' cy='10' r='6' fill='none' stroke='#333' stroke-width='2'/><line x1='15' y1='15' x2='21' y2='21' stroke='#333' stroke-width='2.5'/><line x1='7' y1='10' x2='13' y2='10' stroke='#333' stroke-width='2'/></svg></button><span class='zl' id='sl'></span><button class='zb' id='zi' title='Zoom in'><svg width='22' height='22' viewBox='0 0 24 24'><circle cx='10' cy='10' r='6' fill='none' stroke='#333' stroke-width='2'/><line x1='15' y1='15' x2='21' y2='21' stroke='#333' stroke-width='2.5'/><line x1='7' y1='10' x2='13' y2='10' stroke='#333' stroke-width='2'/><line x1='10' y1='7' x2='10' y2='13' stroke='#333' stroke-width='2'/></svg></button><button class='lt' id='lt'>Latest</button></div>
 <canvas id='g'></canvas>
@@ -1187,12 +1187,13 @@ bool parseRange(const String& text, uint64_t lo, uint64_t hi, unsigned long& out
   return true;
 }
 
+// The span arrives in seconds (design 11.7), and must match one of the zoom presets.
 bool parseSpan(const String& text, unsigned long& spanS) {
-  unsigned long hours = 0;
-  if (!parseRange(text, 1, 48, hours)) return false;
+  unsigned long seconds = 0;
+  if (!parseRange(text, 3600, 48ul * 3600ul, seconds)) return false;
   for (uint32_t h : kTrendSpansHours) {
-    if (hours == h) {
-      spanS = static_cast<unsigned long>(h) * 3600ul;
+    if (seconds == static_cast<unsigned long>(h) * 3600ul) {
+      spanS = seconds;
       return true;
     }
   }
@@ -1232,7 +1233,7 @@ bool buildTrendSummary(const app::Live& live, const minute_log::Log& log, char* 
     summaryCell(prev, f, cells[f][1], sizeof cells[f][1]);
   }
   const int n = snprintf(out, size,
-                         "<table><tr><th></th><th>Today (so far)</th><th>Yesterday</th></tr>"
+                         "<table><tr><th></th><th class='n'>Today (so far)</th><th class='n'>Yesterday</th></tr>"
                          "<tr><td>On time</td><td class='n'>%s</td><td class='n'>%s</td></tr>"
                          "<tr><td>Cycles</td><td class='n'>%s</td><td class='n'>%s</td></tr>"
                          "<tr><td>Min temp</td><td class='n'>%s</td><td class='n'>%s</td></tr>"
