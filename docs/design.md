@@ -641,8 +641,9 @@ Modelled on the Victron BMV-712 Trends screen (`docs/Victron - Trend Display.jpg
 - Pan: a scroll handle below the chart and drag or swipe on the chart. Panning is limited to the retained window (24–48 h).
 - Latest button: jumps to the newest data and follows it as new points arrive (D-104 follow). Panning away stops the follow. Latest turns it back on.
 - Display points: 5-minute averages (D-104), decimated from minute records. At 1 h zoom there are 12 points per series.
-- Data source: the page requests `/trend?ch1=&ch2=&from=&to=` as JSON (point timestamp, value). The server flushes the partial batch first (D-38, design 9.5). Requests use login and do not count as AP activity, like the energy refresh (11.6).
-- Summary block below the chart: Today and Yesterday (D-105, design 9.5). The chart's zoom and pan do not change it. It is on the trend page, not a separate screen.
+- Data source: the page requests `/trend/data?ch1=&ch2=&span=&to=` as JSON (D-116, D-118). `span` is the window in seconds (one of the zoom presets). `to` is the window end in Unix seconds, where 0 or a future time means now. The response is `{"now","o","s1","s2","p":[[t,v1,v2],...]}`, where `o` is the local UTC offset in seconds and `p` has null for an unset channel. The server flushes the partial batch first (D-38, design 9.5). Requests use login and do not count as AP activity, like the energy refresh (11.6). The response is chunked. A clock that is not valid returns 503 (D-118).
+- Default span on page open: 6 h (D-119).
+- Summary block below the chart: Today and Yesterday (D-105, design 9.5). The chart's zoom and pan do not change it. It is computed when the page opens and does not refresh on the 30 s chart poll (D-120). It is on the trend page, not a separate screen.
 - Access: the Menu page gets a **Trend** button (blue, like its Energy button). The trend page is at `/trend`.
 - Bottom row: **Download CSV** and **Menu** buttons. Menu is grey, as on the Energy page, and returns to `/menu`.
 - Download CSV: the browser requests `/log.csv`, which is sent with `Content-Disposition: attachment`. The server flushes the partial batch first (D-38), then streams the file. The trend page stays open. The phone saves the file. Return with Menu or the browser back button. Whether iOS saves or previews the file is to be checked on the iPhone (B4-06).
@@ -687,7 +688,7 @@ Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h 
 
 - Flash: 4 MB. Phase 1–4 needs one app slot, NVS (about 20 KB), and a LittleFS log partition (about 256 KB). Much of the remaining space is unused.
 - OTA (Phase 5, required, section 16): feasible on 4 MB. Two app slots of about 1.69 MB each, plus OTA data (8 KB), NVS (20 KB), a 256 KB log partition and the boot area, come to about 3.7 MB. The log needs no RAM.
-- RAM: the log needs under 1 KB at any time. Web pages are generated from fixed buffers.
+- RAM: the log needs under 1 KB at any time. Web pages are generated from fixed buffers. Phase 4 adds a static summary buffer of about 24 KB (`g_summaryRecords`, D-117) and a trend page buffer of about 8 KB (`g_trendHtml`). The build reports RAM at 33.2% (108,836 bytes), up from 23.1%. This is measured by the build, not on the board.
 
 ---
 
