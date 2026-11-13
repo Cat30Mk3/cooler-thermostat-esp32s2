@@ -439,6 +439,51 @@ void test_n4_16_reader_stops_at_torn_or_corrupt_batch(void) {
   TEST_ASSERT_EQUAL_UINT32(1 + 20, countCsvRows(c2, corrupt, 0, line, sizeof(line)));
 }
 
+void test_n4_13_local_day_split_and_dst_day_lengths(void) {
+  const tzone::Parsed east = tzone::parse("EST5EDT,M3.2.0,M11.1.0");
+  TEST_ASSERT_TRUE(east.valid);
+
+  // Spring forward 2024-03-10: local midnight EST is 05:00 UTC, next midnight is EDT 04:00 UTC.
+  // The day is 23 h long and is one local day.
+  const int64_t mar10 = tzone::daysFromCivil(2024, 3, 10);
+  uint32_t from = 0, to = 0;
+  localDayBounds(mar10, east, from, to);
+  TEST_ASSERT_EQUAL_UINT32(1710046800u, from);
+  TEST_ASSERT_EQUAL_UINT32(23u * 3600u, to - from);
+
+  // Records one minute either side of local midnight, plus one just before the next midnight.
+  Record recs[3];
+  recs[0] = Record{from - 60, Sample{}};   // 2024-03-09 23:59 EST: previous day
+  recs[1] = Record{from, Sample{}};        // 2024-03-10 00:00 EST: this day
+  recs[2] = Record{to - 60, Sample{}};     // 2024-03-10 23:59 EDT: this day
+  for (auto& r : recs) r.sample.onSeconds = 60;
+  const Summary s = summarize(recs, 3, from, to);
+  TEST_ASSERT_EQUAL_UINT32(2, s.minutes);
+  TEST_ASSERT_EQUAL_UINT32(120, s.onSeconds);
+  TEST_ASSERT_EQUAL_INT64(mar10, tzone::localDayIndex(from, east));
+  TEST_ASSERT_EQUAL_INT64(mar10 - 1, tzone::localDayIndex(from - 60, east));
+
+  // Fall back 2024-11-03: the day is 25 h long.
+  const int64_t nov3 = tzone::daysFromCivil(2024, 11, 3);
+  localDayBounds(nov3, east, from, to);
+  TEST_ASSERT_EQUAL_UINT32(25u * 3600u, to - from);
+}
+
+void test_n4_14_autoscale_covers_visible_data_with_margin(void) {
+  int32_t lo = 0, hi = 0;
+  const int32_t a[] = {100, 200, 150};
+  TEST_ASSERT_TRUE(autoscale(a, 3, lo, hi));
+  TEST_ASSERT_EQUAL_INT32(90, lo);    // min 100, span 100, margin 10
+  TEST_ASSERT_EQUAL_INT32(210, hi);   // max 200 + 10
+
+  const int32_t flat[] = {5, 5};
+  TEST_ASSERT_TRUE(autoscale(flat, 2, lo, hi));
+  TEST_ASSERT_EQUAL_INT32(4, lo);     // flat data still gets a 1-unit margin
+  TEST_ASSERT_EQUAL_INT32(6, hi);
+
+  TEST_ASSERT_FALSE(autoscale(a, 0, lo, hi));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc16_known_answer);
@@ -459,6 +504,8 @@ int main(void) {
   RUN_TEST(test_n4_12_csv_streams_a_full_day_with_fixed_reads);
   RUN_TEST(test_n4_15_csv_local_timestamp_and_signed_fields);
   RUN_TEST(test_n4_16_reader_stops_at_torn_or_corrupt_batch);
+  RUN_TEST(test_n4_13_local_day_split_and_dst_day_lengths);
+  RUN_TEST(test_n4_14_autoscale_covers_visible_data_with_margin);
   return UNITY_END();
 }
 

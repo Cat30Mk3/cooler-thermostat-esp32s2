@@ -399,5 +399,38 @@ size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, int32_t offsetS, char* out,
     return csvRow(r, offsetS, out, cap);
 }
 
+void localDayBounds(int64_t dayIndex, const tzone::Parsed& zone, uint32_t& fromEpoch,
+                    uint32_t& toEpoch) {
+    auto midnightUtc = [&zone](int64_t dayNumber) -> int64_t {
+        int y = 0, m = 0, d = 0;
+        tzone::civilFromDays(dayNumber, y, m, d);
+        tzone::Civil c{y, m, d, 0, 0, 0};
+        int64_t utc = 0;
+        if (tzone::localToUtc(c, zone, utc) == tzone::LocalResult::kGap) {
+            utc = tzone::civilToEpochNaive(c) - zone.stdOffsetS;
+        }
+        return utc;
+    };
+    fromEpoch = static_cast<uint32_t>(midnightUtc(dayIndex));
+    toEpoch = static_cast<uint32_t>(midnightUtc(dayIndex + 1));
+}
+
+bool autoscale(const int32_t* values, size_t n, int32_t& lo, int32_t& hi) {
+    if (values == nullptr || n == 0) {
+        return false;
+    }
+    int64_t mn = values[0];
+    int64_t mx = values[0];
+    for (size_t i = 1; i < n; i++) {
+        if (values[i] < mn) mn = values[i];
+        if (values[i] > mx) mx = values[i];
+    }
+    int64_t margin = (mx - mn) / 10;
+    if (margin < 1) margin = 1;
+    lo = static_cast<int32_t>(mn - margin);
+    hi = static_cast<int32_t>(mx + margin);
+    return true;
+}
+
 }  // namespace logrec
 

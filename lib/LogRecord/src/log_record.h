@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "timezone.h"
+
 namespace logrec {
 
 constexpr uint8_t kMagic0 = 'C';
@@ -110,6 +112,16 @@ struct Summary {
 // A cycle is counted when a record's bit 0 is ON and the previous minute record
 // (contiguous, one minute earlier) had bit 0 OFF. The previous record may lie before the window.
 Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpoch);
+
+// UTC bounds [fromEpoch, toEpoch) of the local calendar day `dayIndex` (from tzone::localDayIndex).
+// A 23 h or 25 h DST day gives its real length. A midnight that falls in a spring-forward gap
+// uses the standard offset (N4-13).
+void localDayBounds(int64_t dayIndex, const tzone::Parsed& zone, uint32_t& fromEpoch,
+                    uint32_t& toEpoch);
+
+// Trend axis range (N4-14): min and max of the visible values, each extended by a margin of
+// a tenth of the span (at least 1). Returns false when n is 0.
+bool autoscale(const int32_t* values, size_t n, int32_t& lo, int32_t& hi);
 
 // Two-file rotation (design 9.2). `current` is 0 or 1; `count` is the records in it.
 struct Rotation {
