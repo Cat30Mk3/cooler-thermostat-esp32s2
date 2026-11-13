@@ -99,6 +99,31 @@ constexpr uint32_t kDisplaySeconds = 300;
 // Groups records (ascending epoch) into 5-minute buckets. Returns points written.
 size_t decimate(const Record* in, size_t n, DisplayPoint* out, size_t outCap);
 
+// Streaming form of decimate, so the trend can be written without holding every point.
+// A bucket is emitted when the first record of the next bucket is pushed; decimatorFinish
+// emits the last open bucket.
+struct Decimator {
+    uint32_t bucket;
+    int64_t sumT, sumV, sumI, sumP;
+    uint8_t count;       // 0 means no open bucket
+};
+void decimatorReset(Decimator& d);
+bool decimatorPush(Decimator& d, const Record& r, DisplayPoint& out);
+bool decimatorFinish(Decimator& d, DisplayPoint& out);
+
+// Trend channel codes (design 11.7). kChannelNone means the channel is not shown.
+enum : uint8_t {
+    kChannelNone = 0,
+    kChannelTemp = 1,
+    kChannelVolts = 2,
+    kChannelAmps = 3,
+    kChannelPower = 4,
+};
+// Value of a channel in its stored unit (centi-C, mV, mA, dW). False for kChannelNone or unknown codes.
+bool channelValue(const DisplayPoint& p, uint8_t channel, int32_t& value);
+// Stored units per display unit: 100 (C), 1000 (V), 1000 (A), 10 (W). 0 for kChannelNone.
+int32_t channelScale(uint8_t channel);
+
 struct Summary {
     uint32_t minutes;        // records in the window
     uint32_t onSeconds;      // sum of on-seconds

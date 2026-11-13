@@ -515,6 +515,83 @@ void test_n4_14_autoscale_covers_visible_data_with_margin(void) {
   TEST_ASSERT_FALSE(autoscale(a, 0, lo, hi));
 }
 
+void test_n4_17_channel_values_and_scales_for_trend(void) {
+  DisplayPoint p{};
+  p.tempCentiC = -1250;
+  p.milliVolts = 12480;
+  p.milliAmps = -3000;
+  p.deciWatts = 375;
+  int32_t v = 0;
+  TEST_ASSERT_TRUE(channelValue(p, kChannelTemp, v));
+  TEST_ASSERT_EQUAL_INT32(-1250, v);
+  TEST_ASSERT_TRUE(channelValue(p, kChannelVolts, v));
+  TEST_ASSERT_EQUAL_INT32(12480, v);
+  TEST_ASSERT_TRUE(channelValue(p, kChannelAmps, v));
+  TEST_ASSERT_EQUAL_INT32(-3000, v);
+  TEST_ASSERT_TRUE(channelValue(p, kChannelPower, v));
+  TEST_ASSERT_EQUAL_INT32(375, v);
+  TEST_ASSERT_FALSE(channelValue(p, kChannelNone, v));
+  TEST_ASSERT_FALSE(channelValue(p, 9, v));
+
+  TEST_ASSERT_EQUAL_INT32(100, channelScale(kChannelTemp));
+  TEST_ASSERT_EQUAL_INT32(1000, channelScale(kChannelVolts));
+  TEST_ASSERT_EQUAL_INT32(1000, channelScale(kChannelAmps));
+  TEST_ASSERT_EQUAL_INT32(10, channelScale(kChannelPower));
+  TEST_ASSERT_EQUAL_INT32(0, channelScale(kChannelNone));
+}
+
+// Streaming decimation must give the same points as the batch decimate, including the
+// partial last bucket, and must honour the output cap.
+void test_n4_18_streaming_decimator_matches_batch(void) {
+  Record recs[23];
+  for (int i = 0; i < 23; i++) {
+    // Gaps in the epochs (minutes 0-6, then 9, 10, 14, 20-22) so buckets have 1 to 5 records.
+    static const uint32_t kMinutes[23] = {0, 1, 2, 3, 4, 5, 6, 9, 10, 14, 20, 21, 22,
+                                          23, 24, 25, 26, 27, 28, 29, 30, 31, 32};
+    recs[i].epoch = kMinutes[i] * 60u;
+    recs[i].sample = Sample{};
+    recs[i].sample.tempCentiC = static_cast<int16_t>(1000 + i * 7);
+    recs[i].sample.milliVolts = static_cast<uint16_t>(12000 + i * 3);
+    recs[i].sample.milliAmps = static_cast<int16_t>(-500 + i * 11);
+    recs[i].sample.deciWatts = static_cast<uint16_t>(100 + i);
+  }
+
+  DisplayPoint batch[8];
+  const size_t nb = decimate(recs, 23, batch, 8);
+
+  DisplayPoint streamed[8];
+  size_t ns = 0;
+  Decimator d;
+  decimatorReset(d);
+  DisplayPoint p{};
+  for (int i = 0; i < 23; i++) {
+    if (decimatorPush(d, recs[i], p)) {
+      streamed[ns++] = p;
+    }
+  }
+  if (decimatorFinish(d, p)) {
+    streamed[ns++] = p;
+  }
+
+  TEST_ASSERT_EQUAL_UINT32(nb, ns);
+  for (size_t i = 0; i < ns; i++) {
+    TEST_ASSERT_EQUAL_UINT32(batch[i].epoch, streamed[i].epoch);
+    TEST_ASSERT_EQUAL_UINT8(batch[i].count, streamed[i].count);
+    TEST_ASSERT_EQUAL_INT16(batch[i].tempCentiC, streamed[i].tempCentiC);
+    TEST_ASSERT_EQUAL_UINT16(batch[i].milliVolts, streamed[i].milliVolts);
+    TEST_ASSERT_EQUAL_INT16(batch[i].milliAmps, streamed[i].milliAmps);
+    TEST_ASSERT_EQUAL_UINT16(batch[i].deciWatts, streamed[i].deciWatts);
+  }
+
+  // The cap stops output early and leaves the rest unwritten.
+  DisplayPoint capped[2];
+  TEST_ASSERT_EQUAL_UINT32(2, decimate(recs, 23, capped, 2));
+  TEST_ASSERT_EQUAL_UINT32(batch[1].epoch, capped[1].epoch);
+
+  decimatorReset(d);
+  TEST_ASSERT_FALSE(decimatorFinish(d, p));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc16_known_answer);
@@ -538,6 +615,9 @@ int main(void) {
   RUN_TEST(test_n4_16_reader_stops_at_torn_or_corrupt_batch);
   RUN_TEST(test_n4_13_local_day_split_and_dst_day_lengths);
   RUN_TEST(test_n4_14_autoscale_covers_visible_data_with_margin);
+  RUN_TEST(test_n4_17_channel_values_and_scales_for_trend);
+  RUN_TEST(test_n4_18_streaming_decimator_matches_batch);
   return UNITY_END();
 }
+
 

@@ -193,36 +193,91 @@ bool accClose(const MinuteAcc& acc, Sample& out) {
     return true;
 }
 
+namespace {
+
+void emitBucket(const Decimator& d, DisplayPoint& p) {
+    p.epoch = d.bucket * kDisplaySeconds;
+    p.tempCentiC = static_cast<int16_t>(roundDiv(d.sumT, d.count));
+    p.milliVolts = static_cast<uint16_t>(roundDiv(d.sumV, d.count));
+    p.milliAmps = static_cast<int16_t>(roundDiv(d.sumI, d.count));
+    p.deciWatts = static_cast<uint16_t>(roundDiv(d.sumP, d.count));
+    p.count = d.count;
+}
+
+}  // namespace
+
+void decimatorReset(Decimator& d) {
+    d = Decimator{};
+}
+
+bool decimatorPush(Decimator& d, const Record& r, DisplayPoint& out) {
+    const uint32_t bucket = r.epoch / kDisplaySeconds;
+    bool emitted = false;
+    if (d.count > 0 && bucket != d.bucket) {
+        emitBucket(d, out);
+        emitted = true;
+        decimatorReset(d);
+    }
+    if (d.count == 0) {
+        d.bucket = bucket;
+    }
+    d.sumT += r.sample.tempCentiC;
+    d.sumV += r.sample.milliVolts;
+    d.sumI += r.sample.milliAmps;
+    d.sumP += r.sample.deciWatts;
+    d.count++;
+    return emitted;
+}
+
+bool decimatorFinish(Decimator& d, DisplayPoint& out) {
+    if (d.count == 0) {
+        return false;
+    }
+    emitBucket(d, out);
+    decimatorReset(d);
+    return true;
+}
+
 size_t decimate(const Record* in, size_t n, DisplayPoint* out, size_t outCap) {
     if (in == nullptr || out == nullptr) {
         return 0;
     }
     size_t points = 0;
-    size_t i = 0;
-    while (i < n) {
-        const uint32_t bucket = in[i].epoch / kDisplaySeconds;
-        int64_t sumT = 0, sumV = 0, sumI = 0, sumP = 0;
-        uint8_t count = 0;
-        while (i < n && in[i].epoch / kDisplaySeconds == bucket) {
-            sumT += in[i].sample.tempCentiC;
-            sumV += in[i].sample.milliVolts;
-            sumI += in[i].sample.milliAmps;
-            sumP += in[i].sample.deciWatts;
-            count++;
-            i++;
+    Decimator d;
+    decimatorReset(d);
+    DisplayPoint p{};
+    for (size_t i = 0; i < n; i++) {
+        if (decimatorPush(d, in[i], p)) {
+            if (points >= outCap) {
+                return points;
+            }
+            out[points++] = p;
         }
-        if (points >= outCap) {
-            break;
-        }
-        DisplayPoint& p = out[points++];
-        p.epoch = bucket * kDisplaySeconds;
-        p.tempCentiC = static_cast<int16_t>(roundDiv(sumT, count));
-        p.milliVolts = static_cast<uint16_t>(roundDiv(sumV, count));
-        p.milliAmps = static_cast<int16_t>(roundDiv(sumI, count));
-        p.deciWatts = static_cast<uint16_t>(roundDiv(sumP, count));
-        p.count = count;
+    }
+    if (decimatorFinish(d, p) && points < outCap) {
+        out[points++] = p;
     }
     return points;
+}
+
+bool channelValue(const DisplayPoint& p, uint8_t channel, int32_t& value) {
+    switch (channel) {
+        case kChannelTemp:  value = p.tempCentiC; return true;
+        case kChannelVolts: value = p.milliVolts; return true;
+        case kChannelAmps:  value = p.milliAmps; return true;
+        case kChannelPower: value = p.deciWatts; return true;
+        default:            return false;
+    }
+}
+
+int32_t channelScale(uint8_t channel) {
+    switch (channel) {
+        case kChannelTemp:  return 100;
+        case kChannelVolts: return 1000;
+        case kChannelAmps:  return 1000;
+        case kChannelPower: return 10;
+        default:            return 0;
+    }
 }
 
 Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpoch) {
