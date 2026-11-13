@@ -61,6 +61,7 @@ constexpr size_t kEnergyRecordCap = 256;          // buffer for the energy recor
 // ---- Minute log (design section 9, Phase 4) ---------------------------------
 constexpr uint32_t kLogRecordsPerFile = 1440;     // one file holds 24 h of minute records (9.2)
 constexpr uint32_t kLogFlushMinIntervalS = 60;    // partial batch flush at most this often (risk 33)
+constexpr uint32_t kLogSamplePeriodMs = 1000;     // minute accumulator feed, same rate as the control loop
 constexpr int kClockMaxYear = 2099;
 constexpr uint32_t kClockSyncMinUnix = 1704067200u;  // 2024-01-01 00:00 UTC, device sync range
 constexpr uint32_t kClockSyncMaxUnix = 4102444800u;  // 2100-01-01 00:00 UTC, device sync range

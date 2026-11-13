@@ -14,6 +14,7 @@
 #include "hw/app_state.h"
 #include "hw/board_io.h"
 #include "hw/clock_rtc.h"
+#include "hw/minute_log.h"
 #include "hw/nvs_store.h"
 #include "hw/serial_cli.h"
 #include "hw/temp_sensor.h"
@@ -38,6 +39,8 @@ scheduler::PeriodicTask g_adcTask(cfg::kAdcPeriodMs, 0);
 scheduler::PeriodicTask g_clockTask(cfg::kClockPeriodMs, 0);
 scheduler::PeriodicTask g_controlTask(cfg::kControlPeriodMs, 0);
 scheduler::PeriodicTask g_energyTask(cfg::kEnergyPeriodMs, 0);
+scheduler::PeriodicTask g_logTask(cfg::kLogSamplePeriodMs, 0);
+minute_log::Log g_minuteLog;
 scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
 scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
 wdt_latch::Latch g_wdtLatch;
@@ -161,6 +164,51 @@ void runEnergy(uint32_t nowMs) {
   }
 }
 
+// Status bits of a minute record (design 9.1). Bits 0 to 2 are set elsewhere: bit 0 by the
+// accumulator, bit 1 for a short minute, bit 2 for the first minute after a watchdog reset.
+uint16_t minuteStatusFlags() {
+  uint16_t f = 0;
+  auto set = [&f](uint8_t bit, bool on) {
+    if (on) f = static_cast<uint16_t>(f | (1u << bit));
+  };
+  const faults::AlarmMask alarms = g_live.out.alarms;
+  set(4, g_live.sensorFault || faults::alarmActive(alarms, faults::kAlarmSensor));
+  set(5, !g_live.voltsValid);
+  set(6, faults::alarmActive(alarms, faults::kAlarmLvc));
+  set(7, faults::alarmActive(alarms, faults::kAlarmTempLow));
+  set(8, faults::alarmActive(alarms, faults::kAlarmTempHigh));
+  set(9, faults::alarmActive(alarms, faults::kAlarmFailToCool));
+  set(10, !g_live.ampsValid);
+  set(11, g_live.bootWarning);
+#ifdef TEST_BUILD
+  set(12, g_live.simActive);
+#endif
+  return f;
+}
+
+// Rounds and clamps a float to an integer range, for the fixed-point minute record.
+int32_t scaled(float v, float scale, int32_t lo, int32_t hi) {
+  const float x = v * scale;
+  if (!(x >= static_cast<float>(lo))) return lo;  // also catches NaN
+  if (x > static_cast<float>(hi)) return hi;
+  return static_cast<int32_t>(x >= 0.0f ? x + 0.5f : x - 0.5f);
+}
+
+// One reading per second for the minute log (Phase 4). Skipped while the clock is invalid,
+// because the record would carry no usable time (D-113).
+void runLog(uint32_t nowMs) {
+  (void)nowMs;
+  if (!g_live.clockValid) return;
+  logrec::Reading r{};
+  r.tempCentiC = static_cast<int16_t>(scaled(g_live.tempC, 100.0f, -32768, 32767));
+  r.milliVolts = static_cast<uint16_t>(scaled(g_live.volts, 1000.0f, 0, 65535));
+  r.milliAmps = static_cast<int16_t>(scaled(g_live.amps, 1000.0f, -32768, 32767));
+  r.deciWatts = static_cast<uint16_t>(scaled(g_live.volts * g_live.amps, 10.0f, 0, 65535));
+  r.on = g_live.coolerOn;
+  r.flags = minuteStatusFlags();
+  g_minuteLog.addSecond(static_cast<uint32_t>(g_live.clockNow.unixtime()), r);
+}
+
 }  // namespace
 
 void setup() {
@@ -197,6 +245,9 @@ void setup() {
       !energy::decode(energyText, g_live.energyTotals)) {
     Serial.println("WARNING: stored energy totals invalid; totals start from zero");
   }
+
+  // Minute log (Phase 4). A reset by the task watchdog marks the first minute after boot (bit 2).
+  g_minuteLog.begin(board_io::resetWasTaskWatchdog() ? static_cast<uint16_t>(1u << 2) : 0u);
 
   // Watchdog latch (D-75). Read before any I2C use, so a DS3231 or bus fault cannot hide it.
   // The reset reason sets the latch on the first task-watchdog reset of an event only.
@@ -271,6 +322,7 @@ void loop() {
   if (g_clockTask.due(now)) updateClock();
   if (g_controlTask.due(now)) runControl(now);
   if (g_energyTask.due(now)) runEnergy(now);
+  if (g_logTask.due(now)) runLog(now);
   if (g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));
 #ifdef TEST_BUILD
   if (g_heartbeatTask.due(now)) {
