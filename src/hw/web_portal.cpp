@@ -1294,14 +1294,15 @@ void Portal::trendData() {
                              static_cast<uint8_t>(ch2), sendChunk, &server_);
 }
 
-// Full log as CSV, sent as a download (design 11.7). The iPhone saves it to Files > Downloads.
+// Full log as CSV, sent as a download (design 11.7). The type is octet-stream so iOS Safari saves the file
+// instead of showing it as a text page (it saved as "text" with text/csv).
 void Portal::logCsv() {
   flushLog();
   const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
   server_.sendHeader("Content-Disposition", "attachment; filename=\"cooler-log.csv\"");
   server_.sendHeader("Connection", "close");
   server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server_.send(200, "text/csv", "");
+  server_.send(200, "application/octet-stream", "");
   log_export::streamCsv(log_, zone, sendChunk, &server_);
 }
 
