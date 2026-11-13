@@ -1,6 +1,6 @@
 # Cooler Thermostat Design
 
-Status: **approved by the user (2026-10-21).** Firmware may start after the risk review (section 15) and test plan are done, following the CLAUDE.md phase order. Open gates: the Phase 4 graph page (11.2), to be decided before its coding starts. The main page layout was approved by the user on 2026-11-02. Items still marked **(proposed)** are not yet confirmed, but are not blocking.
+Status: **approved by the user (2026-10-21).** Firmware may start after the risk review (section 15) and test plan are done, following the CLAUDE.md phase order. Open gates: the Phase 4 trend page (11.7, proposed 2026-11-12, D-103 to D-106). The main page layout was approved by the user on 2026-11-02. Items still marked **(proposed)** are not yet confirmed, but are not blocking.
 Inputs: [requirements.md](./requirements.md), [decisions.md](./decisions.md), [requirements-input.md](./requirements-input.md).
 
 Items marked **(proposed)** are Claude's recommendations. Questions Q1–Q8 (section 12) are answered and recorded in requirements.md and decisions.md (D-33, D-34 and the D-24 to D-32 updates).
@@ -382,15 +382,14 @@ Batch (appended every 10 minutes; batch length decided, review point 10):
 | Field | Bytes | Notes |
 |---|---|---|
 | magic `'C','L'` | 2 | |
-| version | 1 | 1 |
-| channel count | 1 | 5 in version 1. A sixth channel (ambient sensor) adds a version 2 with count 6 (D-20). |
+| version | 1 | 1. Version 1 has five channels. A sixth channel (ambient sensor, D-20) needs version 2, which also sets the new sample layout (D-108). |
 | first minute epoch (UTC, uint32) | 4 | |
 | sample count | 1 | 1–10 |
 | samples × N | 11 each | flags (2, bit list in 9.1, bit 0 = output ON at minute close), temp int16 0.01 °C (2), volts uint16 mV (2), current int16 mA (2), power uint16 0.1 W (2), cooling on-seconds uint8 0–60 (1) |
-| CRC16 | 2 | over all bytes of the batch |
+| CRC16 | 2 | CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF) over all bytes of the batch before the CRC (D-109) |
 
-Batch size is 8 + 10 × 11 + 2 = 120 bytes. A day is 144 batches, about 17.3 KB.
-The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, current, power, cooling).
+Batch size is 8 + 10 × 11 + 2 = 120 bytes (header 8 bytes: magic, version, epoch, sample count). A day is 144 batches, about 17.3 KB.
+The five channels of version 1 match the five quantities in 9.1 (temperature, 12 V, current, power, cooling).
 
 ### 9.4 Power loss
 
@@ -400,10 +399,10 @@ The channel count of 5 matches the five quantities in 9.1 (temperature, 12 V, cu
 
 ### 9.5 Graph and CSV (Phase 4)
 
-- Graph page: one quantity at a time (temperature, 12 V, current, power). Fixed vertical axes as in requirements section 5. Horizontal axis is time. Display points are 5-minute averages, decimated from the minute records.
+- Trend page: see 11.7 (proposed 2026-11-12, D-103). Up to two series, each on its own autoscaled axis. Horizontal axis is time. Display points are 5-minute averages (D-104), decimated from the minute records.
 - Plotting: hand-written canvas, drawn in the browser from a JSON array of points. No CDN (no internet on the captive portal).
-- Summary: on-time percentage (sum of on-seconds), cycles per day (minute closes where the output goes OFF to ON; an ON period that starts and ends inside one clock minute is not counted, although its seconds appear in on-seconds; cycles spanning a minute close are counted, and the summary can report zero for a day of very short cycles), min and max temperature over the window.
-- CSV: one row per minute record, the same as the flash records. Each CSV row is a unique minute record and is not batched. The CSV is streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
+- Summary (D-105): for Today and Yesterday (local calendar days, as in section 10). Each shows on-time percentage (sum of on-seconds ÷ (minutes × 60)), cycles per day (minute closes where the output goes OFF to ON; an ON period that starts and ends inside one clock minute is not counted, although its seconds appear in on-seconds; cycles spanning a minute close are counted, and the summary can report zero for a day of very short cycles), and min and max temperature. Today is partial until midnight and is labelled as such.
+- CSV (D-106): header row, then one row per minute record. Timestamp column is local time in ISO 8601 (`YYYY-MM-DD HH:MM`, running zone, per section 10.1). The other columns are the flash record fields in engineering units (flags, temperature, volts, current, power, on-seconds). Each CSV row is a unique minute record and is not batched. The CSV is streamed from the LittleFS file in chunks. The whole file is never loaded into RAM.
 - Before a CSV or graph request is served, the pending partial batch is written to flash (D-38). Only a sudden power cut can then lose data.
 
 ---
@@ -540,7 +539,7 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
-Layout decided (2026-10-29) and approved by the user for the main page (2026-11-02). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), LVC cut-off and restore (0.1 V, Apply, D-87), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: an Apply button and a Menu button on each page, validated, applied to the running controller only (11.4, 11.5). PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 graph page design is still open. The JSON status endpoint (11.3) fields are fixed by this layout.
+Layout decided (2026-10-29) and approved by the user for the main page (2026-11-02). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), LVC cut-off and restore (0.1 V, Apply, D-87), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: an Apply button and a Menu button on each page, validated, applied to the running controller only (11.4, 11.5). PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 trend page is specified in 11.7 (proposed 2026-11-12, pending approval). The JSON status endpoint (11.3) fields are fixed by this layout.
 
 ### 11.3 Alarm list on the main page (proposed, pending approval)
 
@@ -630,6 +629,26 @@ Energy                                              [Menu]   [Exit]
 - Reset stamps: each period row shows "since YYYY-MM-DD HH:MM ZONE" (or "not set") under its name, in the running time zone. Today and Yesterday take the automatic midnight rollover time (Yesterday = the rollover, Today = the rollover). A manual reset stamps only its own period. Continuous shows its reset time.
 - Unit and decimal: one decimal place. Wh below 999.95, kWh from there.
 
+### 11.7 Phase 4 trend page (approved by user 2026-11-12, D-103 to D-107)
+
+Modelled on the Victron BMV-712 Trends screen (`docs/Victron - Trend Display.jpg`). Matched in the portal: blue and orange series colours, bordered selectors, edge-coloured axis labels, light grid on a white plot area, magnifier zoom icons (inline SVG) with a span label, and a Latest control in place of play and pause. The portal is a plain web page, so pixel-level matching is not promised.
+
+- Header: the same card and title bar as the Energy page (design 11.6). Blue title bar (`#1fa3ec`) reading "Cooler Trend".
+- Two selectors at the top, left (blue) and right (orange). Each lists None, Temperature (°C), 12 V (V), Current (A) and Power (W). Default: left Temperature, right None.
+- Each active series has its own vertical axis, labelled at the edge in its colour. Each axis autoscales to the min and max of the visible data, with a small margin. No fixed ranges.
+- Horizontal axis is time, with a tick every zoom step and the time label at the edge.
+- Zoom presets: 1 h, 3 h, 6 h, 12 h, 24 h, 48 h. Zoom in and zoom out buttons step through them. The button label shows the current span.
+- Pan: a scroll handle below the chart and drag or swipe on the chart. Panning is limited to the retained window (24–48 h).
+- Latest button: jumps to the newest data and follows it as new points arrive (D-104 follow). Panning away stops the follow. Latest turns it back on.
+- Display points: 5-minute averages (D-104), decimated from minute records. At 1 h zoom there are 12 points per series.
+- Data source: the page requests `/trend?ch1=&ch2=&from=&to=` as JSON (point timestamp, value). The server flushes the partial batch first (D-38, design 9.5). Requests use login and do not count as AP activity, like the energy refresh (11.6).
+- Summary block below the chart: Today and Yesterday (D-105, design 9.5). The chart's zoom and pan do not change it. It is on the trend page, not a separate screen.
+- Access: the Menu page gets a **Trend** button (blue, like its Energy button). The trend page is at `/trend`.
+- Bottom row: **Download CSV** and **Menu** buttons. Menu is grey, as on the Energy page, and returns to `/menu`.
+- Download CSV: the browser requests `/log.csv`, which is sent with `Content-Disposition: attachment`. The server flushes the partial batch first (D-38), then streams the file. The trend page stays open. The phone saves the file. Return with Menu or the browser back button. Whether iOS saves or previews the file is to be checked on the iPhone (B4-06).
+- Phase 4 is coded only after the risk review and test plan are updated and this design is approved (CLAUDE rule 1).
+
+
 
 
 Batch of 8 (CLAUDE rule 2). Proposed default is in brackets.
@@ -710,6 +729,27 @@ Sources: ESP32-S2 Series Datasheet v1.9 (Espressif) and IRLZ44N HEXFET datasheet
 | 30 | Placeholder secrets not rejected at build (Known limitation, v0.2.0) | Accepted (user, 2026-11-08) | If `secrets.h` is missing or left as the template values, the build succeeds with a known PIN and passphrase. | Not fixed. Future: a build-time check that fails on placeholder values. |
 | 31 | Unauthenticated `/exit/login-cancel` (Known limitation, v0.2.0) | Accepted (user, 2026-11-08) | Any client on the AP can close the AP. This affects availability only. | Not fixed. Accepted. |
 **Open for you:** item 9 (third ACS712 point, 1–2 A 12 V bulb, you are sourcing it). Item 7 needs the boot-log check (PSRAM mode). Battery margin (item 10) uses the assumption 12.6 V at 100% state of charge (A27); confirm with the first on-boat log. Stage 2 risks 17–24 (section 15) are tested in B2-15 to B2-20 of the test plan.
+
+---
+
+### 15.1 Phase 4 risk review (2026-11-12)
+
+Scope: logging, trend page, summary and CSV (section 9, 11.7). Status key as above. Nothing here has been run on the board.
+
+| # | Risk | Status | Finding | Action (owner) |
+|---|---|---|---|---|
+| 32 | Flash endurance (carries 13) | Verified (datasheet), Closed | ESP32-S2 datasheet (`docs\datasheets\esp32-s2_datasheet_en.pdf`), section 5.7 Memory Specifications, p.52: program/erase cycles = 100,000. Worst case with no wear levelling at all: about 5 block erases a day in one block gives about 1,800 a year, so about 55 years to reach 100,000. Wear levelling spreads the load further. | None. Test B4-05 keeps the desk check and records the erase count from the device log. |
+| 33 | Partial-batch flush on each trend or CSV request (D-38) | Closed (design) | If the trend page polls and each poll flushes, the write rate rises without limit. | Flush only when the partial batch has new records, and at most once per 60 s (config constant). |
+| 34 | Trend JSON size | Open (design) | 48 h at 5-minute points is 576 points per series, two series at most. Building the whole array in RAM is a heap risk. | Stream the JSON in chunks from the LittleFS file. Measure the heap during a 48 h request (B4-04). |
+| 35 | Shared LittleFS access (logger and web task) | Closed (design) | The logger appends while the web task reads or streams CSV. Concurrent access can return a torn batch or a bad file size. | One owner for LittleFS, or a lock taken by the logger and the web reads. The reader stops at the last good batch CRC. Test N4-16 (read during append). |
+| 36 | File rotation between the two log files | Closed (design) | A power cut during the switch to the other file could leave two partial files. | On boot, pick the file with the newest good batch, and cut back any bad tail (9.4). Test B4-02 covers a cut during rotation. |
+| 37 | Clock change (DST, set backwards) | Accepted (22, N4-13) | Repeated or out-of-order timestamps in the CSV. | Log a clock-set event (22). The CSV keeps the UTC epoch column order as the reference. |
+| 38 | Summary cycles undercount sub-minute cycles | Accepted (9.5) | Cycles shorter than one minute inside a clock minute are not counted, and a day of very short cycles can show zero. | None. Stated in 9.5 and in the summary label. |
+| 39 | Download and trend endpoints need login | Closed (design) | A download gives the whole history to anyone with the PIN. | Every new route calls `requireLogin()` first (21, B3). Known limits 28 to 31 still apply. |
+| 40 | Browser save on iPhone or iPad (11.7) | Open | The browser decides where the CSV goes (usually Files > Downloads). Not tested. | Test B4-06 on the phone. |
+| 41 | Watchdog during long streams | Closed (design) | A slow CSV stream on a weak Wi-Fi link could starve the feed if it runs in the control path. | The stream runs in the web task only, with a feed call between chunks. The control task never waits on it. Check GAP= during a 48 h CSV download. |
+
+**Phase 4 gate:** items 32, 33, 35, 36, 39 and 41 must be closed in the design or by test before the firmware is coded. Items 34 and 40 are checked in the build and on the phone.
 
 ---
 

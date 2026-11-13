@@ -283,6 +283,10 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | N4-10 | Retention rotation | file switches at 1440 records. The other file is erased. Window is 24–48 h. |
 | N4-11 | Partial batch flush | the pending batch is written before a CSV or graph request (D-38). |
 | N4-12 | CSV streaming | buffer size constant as the file grows. The whole file is never loaded. |
+| N4-13 | Summary Today and Yesterday | records either side of local midnight fall in the correct day. The DST day (23 h or 25 h) is one local day. Zoom and pan do not change the result. |
+| N4-14 | Trend autoscale | each series axis min and max equal the visible data min and max, with the margin. |
+| N4-15 | CSV local timestamp | local `YYYY-MM-DD HH:MM` from the UTC epoch matches the running zone rules (D-106). |
+| N4-16 | Read during append (risk 35) | Read the log file while a batch is being appended. | Reader returns only complete batches with valid CRC. No torn batch. |
 
 ### 4.2 Bench tests
 
@@ -293,8 +297,9 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | B4-03 | Graph against CSV | Spot-check 10 points on the graph against the CSV. | Each point matches its 5-minute average. |
 | B4-04 | Retention over 48 h | Run 50 h (in addition to B4-01 if time allows). | File window is between 24 and 48 h. |
 | B4-05 | Flash wear (risk 13) | Desk check of write count (144 per day) against the flash endurance figure. | **Not tested on the board.** Desk check only. |
+| B4-06 | CSV download on the iPhone | Tap Download CSV on the trend page, then return with Menu. | File saves (or previews) as expected. Menu button works after the download. |
 
-**Graph layout gate:** the Phase 4 graph page design (design 11.2) must be approved before B4-03.
+**Trend page gate:** the Phase 4 trend page design (design 11.7, D-103) must be approved before B4-03.
 
 ---
 
