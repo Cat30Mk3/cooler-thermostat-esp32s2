@@ -364,7 +364,8 @@ size_t csvRow(const Record& r, int32_t offsetS, char* out, size_t cap) {
     return static_cast<size_t>(n);
 }
 
-size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, int32_t offsetS, char* out, size_t cap) {
+size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, OffsetFn offsetOf, void* offsetCtx,
+               char* out, size_t cap) {
     if (c.ended) {
         return 0;
     }
@@ -396,7 +397,7 @@ size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, int32_t offsetS, char* out,
     r.epoch = c.firstEpoch + static_cast<uint32_t>(c.next) * kMinuteSeconds;
     r.sample = c.samples[c.next];
     c.next++;
-    return csvRow(r, offsetS, out, cap);
+    return csvRow(r, offsetOf(offsetCtx, r.epoch), out, cap);
 }
 
 void localDayBounds(int64_t dayIndex, const tzone::Parsed& zone, uint32_t& fromEpoch,

@@ -357,10 +357,18 @@ static size_t buildFile(uint8_t* data, size_t cap, uint32_t baseEpoch, size_t ba
   return len;
 }
 
+static int32_t fixedOffset(void* ctx, uint32_t) { return *static_cast<int32_t*>(ctx); }
+
+// UTC+1 from 01:30 local onward, UTC+0 before (a DST-style change inside one file).
+static int32_t stepOffset(void* ctx, uint32_t epoch) {
+  const uint32_t switchAt = *static_cast<uint32_t*>(ctx);
+  return epoch >= switchAt ? 3600 : 0;
+}
+
 static size_t countCsvRows(CsvCursor& c, FakeFile& f, int32_t offsetS, char* line, size_t cap) {
   size_t lines = 0;
   size_t n;
-  while ((n = csvNext(c, fakeRead, &f, offsetS, line, cap)) > 0) {
+  while ((n = csvNext(c, fakeRead, &f, fixedOffset, &offsetS, line, cap)) > 0) {
     lines++;
   }
   return lines;
@@ -378,7 +386,8 @@ void test_n4_12_csv_streams_a_full_day_with_fixed_reads(void) {
   size_t lines = 0;
   size_t lastLen = 0;
   size_t n;
-  while ((n = csvNext(c, fakeRead, &f, 0, line, sizeof(line))) > 0) {
+  int32_t zero = 0;
+  while ((n = csvNext(c, fakeRead, &f, fixedOffset, &zero, line, sizeof(line))) > 0) {
     lines++;
     lastLen = n;
   }
@@ -387,6 +396,28 @@ void test_n4_12_csv_streams_a_full_day_with_fixed_reads(void) {
   TEST_ASSERT_TRUE(sizeof(CsvCursor) < 256);     // fixed-size cursor, independent of file length
   TEST_ASSERT_TRUE(lastLen > 0);
   TEST_ASSERT_EQUAL_UINT32(static_cast<uint32_t>(c.offset), static_cast<uint32_t>(len));
+}
+
+// N4-12b: the offset is looked up per row, so rows either side of a DST change differ by an hour.
+void test_n4_12_csv_offset_follows_each_rows_instant(void) {
+  static uint8_t data[4 * kMaxBatchBytes];  // 4 batches = 40 records, covers records 0..30
+  const uint32_t base = 1704067200u;        // 2024-01-01 00:00 UTC
+  const size_t len = buildFile(data, sizeof(data), base, 4);
+  TEST_ASSERT_EQUAL_UINT32(4 * kMaxBatchBytes, len);
+
+  FakeFile f{data, len, 0};
+  CsvCursor c{};
+  uint32_t switchAt = base + 30 * kMinuteSeconds;
+  char line[kCsvLineMax];
+  size_t n = csvNext(c, fakeRead, &f, stepOffset, &switchAt, line, sizeof(line));  // header
+  TEST_ASSERT_TRUE(n > 0);
+  n = csvNext(c, fakeRead, &f, stepOffset, &switchAt, line, sizeof(line));          // record 0
+  TEST_ASSERT_EQUAL_STRING_LEN("2024-01-01 00:00,", line, 17);
+  for (int i = 1; i <= 30; i++) {                                                   // records 1..30
+    n = csvNext(c, fakeRead, &f, stepOffset, &switchAt, line, sizeof(line));
+    TEST_ASSERT_TRUE(n > 0);
+  }
+  TEST_ASSERT_EQUAL_STRING_LEN("2024-01-01 01:30,", line, 17);                      // record 30
 }
 
 void test_n4_15_csv_local_timestamp_and_signed_fields(void) {
@@ -502,6 +533,7 @@ int main(void) {
   RUN_TEST(test_n4_11_full_buffer_signals_flush_at_ten_records);
   RUN_TEST(test_n4_11_flush_rate_limit_needs_new_records_and_interval);
   RUN_TEST(test_n4_12_csv_streams_a_full_day_with_fixed_reads);
+  RUN_TEST(test_n4_12_csv_offset_follows_each_rows_instant);
   RUN_TEST(test_n4_15_csv_local_timestamp_and_signed_fields);
   RUN_TEST(test_n4_16_reader_stops_at_torn_or_corrupt_batch);
   RUN_TEST(test_n4_13_local_day_split_and_dst_day_lengths);

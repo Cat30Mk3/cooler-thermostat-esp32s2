@@ -182,6 +182,10 @@ struct CsvCursor {
 // Writes the next line (header first, then one row per record) into `out`.
 // Returns the line length, or 0 at the end of the valid data. A batch that fails its
 // length or CRC check ends the stream, so a torn batch at the end is never emitted (N4-16).
-size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, int32_t offsetS, char* out, size_t cap);
+// `offsetOf` returns the local UTC offset (seconds) at a given UTC epoch, so each row
+// follows the DST rules in force at its own instant.
+typedef int32_t (*OffsetFn)(void* ctx, uint32_t epoch);
+size_t csvNext(CsvCursor& c, ReadFn read, void* ctx, OffsetFn offsetOf, void* offsetCtx,
+               char* out, size_t cap);
 
 }  // namespace logrec
