@@ -108,6 +108,155 @@ void test_n4_04_torn_last_batch_is_cut_back_to_last_good_batch(void) {
   TEST_ASSERT_EQUAL_UINT32(0, lastGoodEnd(file, 0));
 }
 
+static Reading secondAt(bool on, int16_t temp = 1000, uint16_t mv = 12000, int16_t ma = 4000,
+                        uint16_t dw = 480) {
+  Reading r{};
+  r.tempCentiC = temp;
+  r.milliVolts = mv;
+  r.milliAmps = ma;
+  r.deciWatts = dw;
+  r.on = on;
+  return r;
+}
+
+// Feeds seconds [0, 60) of a minute where ON is true for seconds in [onFrom, onTo).
+static void feedMinute(MinuteAcc& acc, uint32_t minuteEpoch, int onFrom, int onTo) {
+  accReset(acc, minuteEpoch, 0);
+  for (int s = 0; s < 60; s++) {
+    accAddSecond(acc, secondAt(s >= onFrom && s < onTo));
+  }
+}
+
+void test_n4_05_on_seconds_and_bit0_examples(void) {
+  MinuteAcc acc{};
+  Sample rec{};
+
+  // ON 00:00:10 to 00:00:50: on-seconds 40, output OFF at close.
+  feedMinute(acc, 0, 10, 50);
+  TEST_ASSERT_TRUE(accClose(acc, rec));
+  TEST_ASSERT_EQUAL_UINT8(40, rec.onSeconds);
+  TEST_ASSERT_EQUAL_UINT16(0, rec.flags & 1);
+
+  // ON 00:00:10 to 00:01:50, minute 00:00: on-seconds 50, ON at close.
+  feedMinute(acc, 0, 10, 60);
+  TEST_ASSERT_TRUE(accClose(acc, rec));
+  TEST_ASSERT_EQUAL_UINT8(50, rec.onSeconds);
+  TEST_ASSERT_EQUAL_UINT16(1, rec.flags & 1);
+
+  // Same period, minute 00:01: on-seconds 50, OFF at close.
+  feedMinute(acc, 60, 0, 50);
+  TEST_ASSERT_TRUE(accClose(acc, rec));
+  TEST_ASSERT_EQUAL_UINT8(50, rec.onSeconds);
+  TEST_ASSERT_EQUAL_UINT16(0, rec.flags & 1);
+}
+
+void test_n4_05_averages_round_to_nearest_and_flags_or(void) {
+  MinuteAcc acc{};
+  accReset(acc, 0, 0);
+  // Temperatures 1000 and 1001 average to 1000.5, which rounds to 1001.
+  accAddSecond(acc, secondAt(false, 1000));
+  Reading hot = secondAt(false, 1001);
+  hot.flags = 1u << 4;  // temperature sensor fault in one second
+  accAddSecond(acc, hot);
+  Sample rec{};
+  TEST_ASSERT_TRUE(accClose(acc, rec));
+  TEST_ASSERT_EQUAL_INT16(1001, rec.tempCentiC);
+  // Bit 4 from the reading, plus bit 1 because only 2 of 60 seconds were added.
+  TEST_ASSERT_EQUAL_UINT16((1u << 4) | (1u << 1), rec.flags);
+
+  MinuteAcc empty{};
+  accReset(empty, 0, 0);
+  TEST_ASSERT_FALSE(accClose(empty, rec));
+}
+
+void test_n4_06_cycle_counting_at_minute_closes(void) {
+  // Minute records: OFF, ON, ON, OFF, OFF, ON.
+  // A cycle is counted at each OFF to ON change between minute closes: two here.
+  Record recs[6];
+  const uint8_t onAtClose[6] = {0, 1, 1, 0, 0, 1};
+  for (int i = 0; i < 6; i++) {
+    recs[i].epoch = static_cast<uint32_t>(i) * 60;
+    recs[i].sample = Sample{};
+    recs[i].sample.flags = onAtClose[i];
+    recs[i].sample.onSeconds = 30;
+  }
+  Summary s = summarize(recs, 6, 0, 360);
+  TEST_ASSERT_EQUAL_UINT32(2, s.cycles);
+
+  // A period that starts and ends inside one minute leaves bit 0 OFF at both closes,
+  // so it is not counted, but its seconds are in on-seconds.
+  Record inside[2];
+  inside[0] = {0, Sample{0, 0, 0, 0, 0, 20}};
+  inside[1] = {60, Sample{0, 0, 0, 0, 0, 0}};
+  Summary t = summarize(inside, 2, 0, 120);
+  TEST_ASSERT_EQUAL_UINT32(0, t.cycles);
+  TEST_ASSERT_EQUAL_UINT32(20, t.onSeconds);
+
+  // A gap in the records breaks contiguity, so a change across it is not counted.
+  Record gap[2];
+  gap[0] = {0, Sample{0, 0, 0, 0, 0, 0}};
+  gap[1] = {300, Sample{1, 0, 0, 0, 0, 0}};
+  TEST_ASSERT_EQUAL_UINT32(0, summarize(gap, 2, 0, 600).cycles);
+}
+
+void test_n4_07_summary_on_time_percentage(void) {
+  // 3 minutes: 30 + 60 + 0 on-seconds = 90 of 180 possible = 50 %.
+  Record recs[3];
+  const uint8_t on[3] = {30, 60, 0};
+  for (int i = 0; i < 3; i++) {
+    recs[i].epoch = static_cast<uint32_t>(i) * 60;
+    recs[i].sample = Sample{};
+    recs[i].sample.onSeconds = on[i];
+  }
+  Summary s = summarize(recs, 3, 0, 180);
+  TEST_ASSERT_EQUAL_UINT32(3, s.minutes);
+  TEST_ASSERT_EQUAL_UINT32(90, s.onSeconds);
+  TEST_ASSERT_DOUBLE_WITHIN(0.0001, 50.0, s.onPercent);
+
+  // Window with no records: no division by zero.
+  Summary none = summarize(recs, 3, 1000, 2000);
+  TEST_ASSERT_EQUAL_UINT32(0, none.minutes);
+  TEST_ASSERT_DOUBLE_WITHIN(0.0001, 0.0, none.onPercent);
+}
+
+void test_n4_08_summary_min_and_max_temperature(void) {
+  Record recs[4];
+  const int16_t temp[4] = {-300, 2500, 1800, 900};
+  for (int i = 0; i < 4; i++) {
+    recs[i].epoch = static_cast<uint32_t>(i) * 60;
+    recs[i].sample = Sample{};
+    recs[i].sample.tempCentiC = temp[i];
+  }
+  Summary s = summarize(recs, 4, 0, 240);
+  TEST_ASSERT_EQUAL_INT16(-300, s.minTempCentiC);
+  TEST_ASSERT_EQUAL_INT16(2500, s.maxTempCentiC);
+}
+
+void test_n4_09_decimation_gives_five_minute_averages(void) {
+  // Two full buckets of minute records (epochs 0..299 and 300..599), each with a
+  // constant temperature, plus one partial bucket with one record at 600.
+  Record recs[11];
+  for (int i = 0; i < 11; i++) {
+    recs[i].epoch = static_cast<uint32_t>(i) * 60;
+    recs[i].sample = Sample{};
+    recs[i].sample.tempCentiC = static_cast<int16_t>(i < 5 ? 1000 : (i < 10 ? 2000 : 3000));
+    recs[i].sample.milliVolts = 12000;
+    recs[i].sample.milliAmps = 4000;
+    recs[i].sample.deciWatts = 480;
+  }
+  DisplayPoint pts[3];
+  size_t n = decimate(recs, 11, pts, 3);
+  TEST_ASSERT_EQUAL_UINT32(3, n);
+  TEST_ASSERT_EQUAL_UINT32(0, pts[0].epoch);
+  TEST_ASSERT_EQUAL_UINT8(5, pts[0].count);
+  TEST_ASSERT_EQUAL_INT16(1000, pts[0].tempCentiC);
+  TEST_ASSERT_EQUAL_UINT32(300, pts[1].epoch);
+  TEST_ASSERT_EQUAL_INT16(2000, pts[1].tempCentiC);
+  TEST_ASSERT_EQUAL_UINT32(600, pts[2].epoch);
+  TEST_ASSERT_EQUAL_UINT8(1, pts[2].count);
+  TEST_ASSERT_EQUAL_INT16(3000, pts[2].tempCentiC);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc16_known_answer);
@@ -115,5 +264,12 @@ int main(void) {
   RUN_TEST(test_n4_02_full_batch_is_120_bytes_and_partial_batch_sizes_match);
   RUN_TEST(test_n4_03_single_bit_flip_is_detected_by_crc);
   RUN_TEST(test_n4_04_torn_last_batch_is_cut_back_to_last_good_batch);
+  RUN_TEST(test_n4_05_on_seconds_and_bit0_examples);
+  RUN_TEST(test_n4_05_averages_round_to_nearest_and_flags_or);
+  RUN_TEST(test_n4_06_cycle_counting_at_minute_closes);
+  RUN_TEST(test_n4_07_summary_on_time_percentage);
+  RUN_TEST(test_n4_08_summary_min_and_max_temperature);
+  RUN_TEST(test_n4_09_decimation_gives_five_minute_averages);
   return UNITY_END();
 }
+

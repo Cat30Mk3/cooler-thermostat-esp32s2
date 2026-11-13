@@ -130,4 +130,133 @@ size_t lastGoodEnd(const uint8_t* data, size_t len) {
     return offset;
 }
 
+namespace {
+
+constexpr uint16_t kFlagOutputOn = 1u << 0;
+constexpr uint16_t kFlagIncomplete = 1u << 1;
+
+// Integer division rounded to the nearest value, halves away from zero.
+int64_t roundDiv(int64_t sum, int64_t n) {
+    const int64_t half = n / 2;
+    return sum >= 0 ? (sum + half) / n : -((-sum + half) / n);
+}
+
+}  // namespace
+
+void accReset(MinuteAcc& acc, uint32_t minuteEpoch, uint16_t extraFlags) {
+    acc.minuteEpoch = minuteEpoch;
+    acc.seconds = 0;
+    acc.onSeconds = 0;
+    acc.lastOn = false;
+    acc.flags = static_cast<uint16_t>(extraFlags & ~kFlagOutputOn);
+    acc.sumTemp = 0;
+    acc.sumVolts = 0;
+    acc.sumAmps = 0;
+    acc.sumPower = 0;
+    acc.n = 0;
+}
+
+void accAddSecond(MinuteAcc& acc, const Reading& r) {
+    if (acc.n >= kMinuteSeconds) {
+        return;
+    }
+    acc.n++;
+    acc.seconds = acc.n;
+    if (r.on) {
+        acc.onSeconds++;
+    }
+    acc.lastOn = r.on;
+    acc.flags = static_cast<uint16_t>(acc.flags | (r.flags & ~kFlagOutputOn));
+    acc.sumTemp += r.tempCentiC;
+    acc.sumVolts += r.milliVolts;
+    acc.sumAmps += r.milliAmps;
+    acc.sumPower += r.deciWatts;
+}
+
+bool accClose(const MinuteAcc& acc, Sample& out) {
+    if (acc.n == 0) {
+        return false;
+    }
+    const int64_t n = acc.n;
+    out.flags = static_cast<uint16_t>(acc.flags | (acc.lastOn ? kFlagOutputOn : 0));
+    if (acc.n < kMinuteSeconds) {
+        out.flags = static_cast<uint16_t>(out.flags | kFlagIncomplete);
+    }
+    out.tempCentiC = static_cast<int16_t>(roundDiv(acc.sumTemp, n));
+    out.milliVolts = static_cast<uint16_t>(roundDiv(acc.sumVolts, n));
+    out.milliAmps = static_cast<int16_t>(roundDiv(acc.sumAmps, n));
+    out.deciWatts = static_cast<uint16_t>(roundDiv(acc.sumPower, n));
+    out.onSeconds = acc.onSeconds;
+    return true;
+}
+
+size_t decimate(const Record* in, size_t n, DisplayPoint* out, size_t outCap) {
+    if (in == nullptr || out == nullptr) {
+        return 0;
+    }
+    size_t points = 0;
+    size_t i = 0;
+    while (i < n) {
+        const uint32_t bucket = in[i].epoch / kDisplaySeconds;
+        int64_t sumT = 0, sumV = 0, sumI = 0, sumP = 0;
+        uint8_t count = 0;
+        while (i < n && in[i].epoch / kDisplaySeconds == bucket) {
+            sumT += in[i].sample.tempCentiC;
+            sumV += in[i].sample.milliVolts;
+            sumI += in[i].sample.milliAmps;
+            sumP += in[i].sample.deciWatts;
+            count++;
+            i++;
+        }
+        if (points >= outCap) {
+            break;
+        }
+        DisplayPoint& p = out[points++];
+        p.epoch = bucket * kDisplaySeconds;
+        p.tempCentiC = static_cast<int16_t>(roundDiv(sumT, count));
+        p.milliVolts = static_cast<uint16_t>(roundDiv(sumV, count));
+        p.milliAmps = static_cast<int16_t>(roundDiv(sumI, count));
+        p.deciWatts = static_cast<uint16_t>(roundDiv(sumP, count));
+        p.count = count;
+    }
+    return points;
+}
+
+Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpoch) {
+    Summary s{};
+    s.minTempCentiC = 0;
+    s.maxTempCentiC = 0;
+    if (in == nullptr) {
+        return s;
+    }
+    for (size_t i = 0; i < n; i++) {
+        const Record& r = in[i];
+        if (r.epoch < fromEpoch || r.epoch >= toEpoch) {
+            continue;
+        }
+        if (s.minutes == 0) {
+            s.minTempCentiC = r.sample.tempCentiC;
+            s.maxTempCentiC = r.sample.tempCentiC;
+        } else {
+            if (r.sample.tempCentiC < s.minTempCentiC) s.minTempCentiC = r.sample.tempCentiC;
+            if (r.sample.tempCentiC > s.maxTempCentiC) s.maxTempCentiC = r.sample.tempCentiC;
+        }
+        s.minutes++;
+        s.onSeconds += r.sample.onSeconds;
+
+        const bool onAtClose = (r.sample.flags & kFlagOutputOn) != 0;
+        if (onAtClose && i > 0) {
+            const Record& prev = in[i - 1];
+            const bool contiguous = prev.epoch + kMinuteSeconds == r.epoch;
+            if (contiguous && (prev.sample.flags & kFlagOutputOn) == 0) {
+                s.cycles++;
+            }
+        }
+    }
+    if (s.minutes > 0) {
+        s.onPercent = 100.0 * s.onSeconds / (static_cast<double>(s.minutes) * kMinuteSeconds);
+    }
+    return s;
+}
+
 }  // namespace logrec
