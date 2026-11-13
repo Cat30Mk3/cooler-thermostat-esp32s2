@@ -33,14 +33,14 @@ TempSensor g_sensor;
 control::Controller g_controller;
 serial_cli::Console g_console(g_live, g_store, g_clock);
 ap_session::Session g_apSession;
-web_portal::Portal g_portal(g_live, g_apSession, g_store, g_clock);
+minute_log::Log g_minuteLog;
+web_portal::Portal g_portal(g_live, g_apSession, g_store, g_clock, g_minuteLog);
 
 scheduler::PeriodicTask g_adcTask(cfg::kAdcPeriodMs, 0);
 scheduler::PeriodicTask g_clockTask(cfg::kClockPeriodMs, 0);
 scheduler::PeriodicTask g_controlTask(cfg::kControlPeriodMs, 0);
 scheduler::PeriodicTask g_energyTask(cfg::kEnergyPeriodMs, 0);
 scheduler::PeriodicTask g_logTask(cfg::kLogSamplePeriodMs, 0);
-minute_log::Log g_minuteLog;
 scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
 scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
 wdt_latch::Latch g_wdtLatch;

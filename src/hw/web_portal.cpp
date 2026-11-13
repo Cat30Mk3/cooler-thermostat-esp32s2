@@ -12,6 +12,7 @@
 #include "config.h"
 #include "energy.h"
 #include "faults.h"
+#include "log_export.h"
 #include "local_time.h"
 #include "secrets.h"
 #include "settings.h"
@@ -47,6 +48,7 @@ constexpr char kMenuTemplate[] = R"HTML(<!doctype html><html><head><meta charset
 <button type='button' class='btn bn' onclick='location.href="/temp"'>Temperature</button>
 <button type='button' class='btn bn' onclick='location.href="/clock"'>Clock</button>
 <button type='button' class='btn bn' onclick='location.href="/energy"'>Energy</button>
+<button type='button' class='btn bn' onclick='location.href="/trend"'>Trend</button>
 <button type='button' class='btn bn' onclick='location.href="/system"'>System</button>
 <button type='button' class='btn bn' onclick='location.href="/about"'>About</button>
 %s
@@ -527,8 +529,8 @@ bool exitChoiceAllowed(const String& reason, unsigned pending) {
 }  // namespace
 
 Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValueStore& store,
-               ClockRtc& clock)
-    : live_(live), session_(session), store_(store), clock_(clock), server_(cfg::kWebPort) {
+               ClockRtc& clock, minute_log::Log& log)
+    : live_(live), session_(session), store_(store), clock_(clock), log_(log), server_(cfg::kWebPort) {
   server_.on("/", HTTP_GET, [this] {
     onRequest();
     pageRoot();
@@ -608,6 +610,18 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   // Live refresh for the energy page. Like /status, a poll is not user activity (design 11.4).
   server_.on("/energy/rows", HTTP_GET, [this] {
     if (requireLoginApi()) energyRows();
+  });
+  server_.on("/trend", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) trendPage();
+  });
+  // Like /energy/rows, a poll is not user activity (design 11.4).
+  server_.on("/trend/data", HTTP_GET, [this] {
+    if (requireLoginApi()) trendData();
+  });
+  server_.on("/log.csv", HTTP_GET, [this] {
+    onRequest();
+    if (requireLogin()) logCsv();
   });
   // Polls do not count as activity, so an idle open page still times out (design 11.4).
   server_.on("/status", HTTP_GET, [this] {
@@ -1079,6 +1093,213 @@ void Portal::energyRows() {
     return;
   }
   sendPage(g_energyHtml);
+}
+
+// Trend page (design 11.7). The page draws the graph from /trend/data. The summary is built once per page load.
+// Trend JSON and CSV are sent in chunks, so they need no full-size buffer.
+constexpr char kTrendTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Trend</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;color:#555;font-size:.9em;}h2{font-size:1em;color:#555;margin:12px 0 4px;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;}th{text-align:left;color:#555;font-size:.85em;}td.n{text-align:right;font-variant-numeric:tabular-nums;}select{padding:6px;border:2px solid #ccc;border-radius:4px;font-size:.95em;background:#fff;flex:1;min-width:0;}.s1{border-color:#1fa3ec;}.s2{border-color:#e65100;}.row{display:flex;gap:8px;align-items:center;margin:6px 0;}.zb{background:#fff;border:1px solid #888;border-radius:4px;padding:3px 5px;cursor:pointer;line-height:0;}.zl{flex:1;text-align:center;font-weight:bold;color:#555;}.lt{background:#1fa3ec;color:#fff;border:0;border-radius:4px;padding:8px 10px;font-size:.9em;cursor:pointer;}canvas{width:100%%;height:240px;display:block;touch-action:pan-y;background:#fafafa;border:1px solid #ddd;border-radius:4px;}input[type=range]{width:100%%;margin:6px 0;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}</style></head><body><div class='c'><h1>Cooler Trend</h1><div class='bdy'>%s
+<div class='row'><select id='c1' class='s1'><option value='0'>None</option><option value='1' selected>Temperature (&deg;C)</option><option value='2'>12 V (V)</option><option value='3'>Current (A)</option><option value='4'>Power (W)</option></select><select id='c2' class='s2'><option value='0' selected>None</option><option value='1'>Temperature (&deg;C)</option><option value='2'>12 V (V)</option><option value='3'>Current (A)</option><option value='4'>Power (W)</option></select></div>
+<div class='row'><button class='zb' id='zo' title='Zoom out'><svg width='22' height='22' viewBox='0 0 24 24'><circle cx='10' cy='10' r='6' fill='none' stroke='#333' stroke-width='2'/><line x1='15' y1='15' x2='21' y2='21' stroke='#333' stroke-width='2.5'/><line x1='7' y1='10' x2='13' y2='10' stroke='#333' stroke-width='2'/></svg></button><span class='zl' id='sl'></span><button class='zb' id='zi' title='Zoom in'><svg width='22' height='22' viewBox='0 0 24 24'><circle cx='10' cy='10' r='6' fill='none' stroke='#333' stroke-width='2'/><line x1='15' y1='15' x2='21' y2='21' stroke='#333' stroke-width='2.5'/><line x1='7' y1='10' x2='13' y2='10' stroke='#333' stroke-width='2'/><line x1='10' y1='7' x2='10' y2='13' stroke='#333' stroke-width='2'/></svg></button><button class='lt' id='lt'>Latest</button></div>
+<canvas id='g'></canvas>
+<input type='range' id='sc' min='0' max='1000' value='1000'>
+<h2>Summary</h2>%s
+<div id='m' class='msg' style='display:none'></div>
+<button class='btn bn' onclick="location.href='/log.csv'">Download CSV</button>
+<button class='btn bk' onclick="location.href='/menu'">Menu</button>
+</div></div>
+<script>
+var OK=%s;
+var SP=[1,3,6,12,24,48],HR=3600,RET=172800,W0=46,W1=46,H0=8,H1=22;
+var span=2,follow=true,end=0,now=0,data=null,busy=false,drag=null;
+var cv=document.getElementById('g'),cx=cv.getContext('2d'),sc=document.getElementById('sc');
+var c1=document.getElementById('c1'),c2=document.getElementById('c2');
+function sec(){return SP[span]*HR;}
+function msg(t){var m=document.getElementById('m');m.textContent=t;m.style.display=t?'block':'none';}
+function clamp(){var lo=now-RET+sec();if(end>now)end=now;if(end<lo)end=lo;}
+function syncUi(){document.getElementById('sl').textContent=SP[span]+' h';var lo=now-RET+sec(),d=now-lo;sc.value=d>0?Math.round(1000*(end-lo)/d):1000;}
+function lab(t){var d=new Date((t+data.o)*1000),p=function(n){return('0'+n).slice(-2);};var hm=p(d.getUTCHours())+':'+p(d.getUTCMinutes());return sec()>=86400?(d.getUTCMonth()+1)+'/'+d.getUTCDate()+' '+hm:hm;}
+function rng(pts,k,f){if(!f)return null;var lo=1e300,hi=-1e300;for(var i=0;i<pts.length;i++){var v=pts[i][k];if(v===null)continue;v=v/f;if(v<lo)lo=v;if(v>hi)hi=v;}if(lo>hi)return null;if(hi-lo<1e-9){lo-=0.5;hi+=0.5;}else{var p=(hi-lo)*0.05;lo-=p;hi+=p;}return [lo,hi];}
+function draw(){
+ var W=cv.clientWidth,H=cv.clientHeight;cv.width=W;cv.height=H;
+ cx.clearRect(0,0,W,H);cx.font='11px sans-serif';cx.textBaseline='middle';
+ var pw=W-W0-W1,ph=H-H0-H1,s=sec(),x0=end-s,pts=data?data.p:[];
+ if(!pts.length){cx.fillStyle='#555';cx.textAlign='left';cx.fillText('No data for this period',W0,H/2);return;}
+ var r1=rng(pts,1,data.s1),r2=rng(pts,2,data.s2);
+ function X(t){return W0+(t-x0)/s*pw;}
+ function Y(v,r){return H0+ph-(v-r[0])/(r[1]-r[0])*ph;}
+ cx.strokeStyle='#eee';cx.lineWidth=1;
+ for(var g=0;g<=4;g++){var y=H0+ph*g/4;cx.beginPath();cx.moveTo(W0,y);cx.lineTo(W0+pw,y);cx.stroke();
+  if(r1){cx.fillStyle='#1fa3ec';cx.textAlign='right';cx.fillText((r1[1]-(r1[1]-r1[0])*g/4).toFixed(1),W0-4,y);}
+  if(r2){cx.fillStyle='#e65100';cx.textAlign='left';cx.fillText((r2[1]-(r2[1]-r2[0])*g/4).toFixed(1),W0+pw+4,y);}}
+ cx.fillStyle='#777';cx.textAlign='center';cx.textBaseline='top';
+ for(var k=0;k<=4;k++){cx.fillText(lab(x0+s*k/4),W0+pw*k/4,H0+ph+4);}
+ function plot(k,r,f,col){if(!r)return;cx.strokeStyle=col;cx.lineWidth=1.5;cx.beginPath();var pen=false;
+  for(var i=0;i<pts.length;i++){var v=pts[i][k];if(v===null){pen=false;continue;}
+   var x=X(pts[i][0]+150),y=Y(v/f,r);if(pen)cx.lineTo(x,y);else cx.moveTo(x,y);pen=true;}
+  cx.stroke();}
+ plot(1,r1,data.s1,'#1fa3ec');plot(2,r2,data.s2,'#e65100');
+}
+function load(){
+ if(!OK||busy)return;busy=true;
+ var u='/trend/data?ch1='+c1.value+'&ch2='+c2.value+'&span='+sec()+'&to='+(follow?0:end);
+ fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
+ .then(function(j){data=j;now=j.now;if(follow)end=now;clamp();msg('');syncUi();draw();})
+ .catch(function(e){msg('Trend data not available ('+e.message+').');})
+ .then(function(){busy=false;});
+}
+function zoom(d){var k=span+d;if(k<0||k>=SP.length)return;span=k;clamp();syncUi();load();}
+function endDrag(){if(!drag)return;drag=null;if(end>=now)follow=true;load();}
+cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,e:end};follow=false;cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',function(e){if(!drag)return;var pw=cv.clientWidth-W0-W1;end=drag.e-(e.clientX-drag.x)*sec()/pw;clamp();draw();});
+cv.addEventListener('pointerup',endDrag);
+cv.addEventListener('pointercancel',endDrag);
+sc.addEventListener('input',function(){var lo=now-RET+sec(),d=now-lo;follow=(+sc.value>=1000);end=follow?now:lo+d*sc.value/1000;});
+sc.addEventListener('change',load);
+document.getElementById('zo').onclick=function(){zoom(1);};
+document.getElementById('zi').onclick=function(){zoom(-1);};
+document.getElementById('lt').onclick=function(){follow=true;load();};
+c1.onchange=load;c2.onchange=load;
+if(OK){load();setInterval(function(){if(follow)load();},30000);}
+</script></body></html>)HTML";
+
+char g_trendHtml[sizeof(kTrendTemplate) + 1024];
+char g_trendSummary[640];
+
+namespace {
+
+// Spans the trend page offers, in hours (must match SP in kTrendTemplate).
+constexpr uint32_t kTrendSpansHours[] = {1, 3, 6, 12, 24, 48};
+
+// Parses a query value in [lo, hi]. Rejects empty text and anything that is not a decimal number.
+bool parseRange(const String& text, uint64_t lo, uint64_t hi, unsigned long& out) {
+  if (text.length() == 0) return false;
+  uint64_t v = 0;
+  for (size_t i = 0; i < text.length(); ++i) {
+    const char c = text.charAt(i);
+    if (c < '0' || c > '9') return false;
+    v = v * 10 + static_cast<uint64_t>(c - '0');
+    if (v > hi) return false;
+  }
+  if (v < lo) return false;
+  out = static_cast<unsigned long>(v);
+  return true;
+}
+
+bool parseSpan(const String& text, unsigned long& spanS) {
+  unsigned long hours = 0;
+  if (!parseRange(text, 1, 48, hours)) return false;
+  for (uint32_t h : kTrendSpansHours) {
+    if (hours == h) {
+      spanS = static_cast<unsigned long>(h) * 3600ul;
+      return true;
+    }
+  }
+  return false;
+}
+
+void sendChunk(void* ctx, const char* data, size_t n) {
+  static_cast<WebServer*>(ctx)->sendContent(data, n);
+}
+
+// One summary cell. A day with no minutes yet shows "--". Field 0 on time, 1 cycles, 2 min, 3 max.
+void summaryCell(const logrec::Summary& s, int field, char* out, size_t n) {
+  if (s.minutes == 0) {
+    snprintf(out, n, "--");
+    return;
+  }
+  switch (field) {
+    case 0: snprintf(out, n, "%.1f%%", s.onPercent); break;
+    case 1: snprintf(out, n, "%lu", static_cast<unsigned long>(s.cycles)); break;
+    case 2: snprintf(out, n, "%.2f &deg;C", s.minTempCentiC / 100.0); break;
+    default: snprintf(out, n, "%.2f &deg;C", s.maxTempCentiC / 100.0); break;
+  }
+}
+
+// Today (so far) and Yesterday table (design 11.7). Returns false if it does not fit or a day cannot be read.
+bool buildTrendSummary(const app::Live& live, const minute_log::Log& log, char* out, size_t size) {
+  const tzone::Parsed zone = tzone::load(live.settings.tzIndex);
+  const int64_t today = tzone::localDayIndex(static_cast<int64_t>(live.clockNow.unixtime()), zone);
+  logrec::Summary cur{};
+  logrec::Summary prev{};
+  if (!log_export::daySummary(log, zone, today, cur) || !log_export::daySummary(log, zone, today - 1, prev)) {
+    return false;
+  }
+  char cells[4][2][24];
+  for (int f = 0; f < 4; ++f) {
+    summaryCell(cur, f, cells[f][0], sizeof cells[f][0]);
+    summaryCell(prev, f, cells[f][1], sizeof cells[f][1]);
+  }
+  const int n = snprintf(out, size,
+                         "<table><tr><th></th><th>Today (so far)</th><th>Yesterday</th></tr>"
+                         "<tr><td>On time</td><td class='n'>%s</td><td class='n'>%s</td></tr>"
+                         "<tr><td>Cycles</td><td class='n'>%s</td><td class='n'>%s</td></tr>"
+                         "<tr><td>Min temp</td><td class='n'>%s</td><td class='n'>%s</td></tr>"
+                         "<tr><td>Max temp</td><td class='n'>%s</td><td class='n'>%s</td></tr>"
+                         "</table>",
+                         cells[0][0], cells[0][1], cells[1][0], cells[1][1], cells[2][0], cells[2][1],
+                         cells[3][0], cells[3][1]);
+  return n > 0 && static_cast<size_t>(n) < size;
+}
+
+}  // namespace
+
+// Writes the pending partial batch first, so the trend, summary and CSV include the latest minutes (D-114).
+void Portal::flushLog() {
+  log_.flushPartial(live_.clockValid ? static_cast<uint32_t>(live_.clockNow.unixtime()) : 0u);
+}
+
+void Portal::trendPage() {
+  flushLog();
+  const bool ok = live_.clockValid;
+  const char* notice = ok ? "" : "<div class='msg'>Clock not set. Set the clock to see the trend.</div>";
+  if (!ok) {
+    g_trendSummary[0] = '\0';
+  } else if (!buildTrendSummary(live_, log_, g_trendSummary, sizeof g_trendSummary)) {
+    snprintf(g_trendSummary, sizeof g_trendSummary, "<div class='msg'>Summary not available.</div>");
+  }
+  const int n = snprintf(g_trendHtml, sizeof g_trendHtml, kTrendTemplate, notice, g_trendSummary, ok ? "true" : "false");
+  if (n < 0 || static_cast<size_t>(n) >= sizeof g_trendHtml) {
+    sendText(500, "trend page buffer too small");
+    return;
+  }
+  sendPage(g_trendHtml);
+}
+
+// Trend JSON for the page. A clock that is not valid has no meaningful times, so it is refused (D-118).
+void Portal::trendData() {
+  if (!live_.clockValid) {
+    sendText(503, "Clock not set");
+    return;
+  }
+  unsigned long ch1 = 0;
+  unsigned long ch2 = 0;
+  unsigned long spanS = 0;
+  unsigned long toS = 0;
+  if (!parseRange(server_.arg("ch1"), 0, 4, ch1) || !parseRange(server_.arg("ch2"), 0, 4, ch2) ||
+      !parseSpan(server_.arg("span"), spanS) || !parseRange(server_.arg("to"), 0, 0xFFFFFFFFull, toS)) {
+    sendText(400, "bad trend request");
+    return;
+  }
+  const uint32_t nowS = static_cast<uint32_t>(live_.clockNow.unixtime());
+  const uint32_t endS = (toS == 0 || toS > nowS) ? nowS : static_cast<uint32_t>(toS);
+  const uint32_t startS = endS > spanS ? endS - static_cast<uint32_t>(spanS) : 0u;
+  const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
+  flushLog();
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server_.send(200, "application/json", "");
+  log_export::writeTrendJson(log_, zone, nowS, startS, endS, static_cast<uint8_t>(ch1),
+                             static_cast<uint8_t>(ch2), sendChunk, &server_);
+}
+
+// Full log as CSV, sent as a download (design 11.7). The iPhone saves it to Files > Downloads.
+void Portal::logCsv() {
+  flushLog();
+  const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
+  server_.sendHeader("Content-Disposition", "attachment; filename=\"cooler-log.csv\"");
+  server_.sendHeader("Connection", "close");
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server_.send(200, "text/csv", "");
+  log_export::streamCsv(log_, zone, sendChunk, &server_);
 }
 
 // Typed RESET confirmation for one period, the same pattern as factory reset (design 11.2).

@@ -9,6 +9,7 @@
 #include "ap_session.h"
 #include "app_state.h"
 #include "clock_rtc.h"
+#include "minute_log.h"
 #include "settings.h"
 
 namespace web_portal {
@@ -16,7 +17,7 @@ namespace web_portal {
 class Portal {
  public:
   Portal(app::Live& live, ap_session::Session& session, settings::IKeyValueStore& store,
-         ClockRtc& clock);
+         ClockRtc& clock, minute_log::Log& log);
 
   // Call once per loop pass. Advances the session timers, starts or stops the AP to match
   // the session, serves pending requests and runs the deferred exit and reboot.
@@ -50,6 +51,10 @@ class Portal {
   void energyConfirmPage();
   void energyReset();
   void energyRows();
+  void trendPage();
+  void trendData();
+  void logCsv();
+  void flushLog();
   void exitPortal();
   void exitConfirm();
   void menuPage();
@@ -65,6 +70,7 @@ class Portal {
   ap_session::Session& session_;
   settings::IKeyValueStore& store_;
   ClockRtc& clock_;
+  minute_log::Log& log_;
   WebServer server_;
   DNSServer dns_;
   bool running_ = false;
