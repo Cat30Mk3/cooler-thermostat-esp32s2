@@ -1204,6 +1204,28 @@ void sendChunk(void* ctx, const char* data, size_t n) {
   static_cast<WebServer*>(ctx)->sendContent(data, n);
 }
 
+// CSV download pass 1 counts bytes so the response can carry an exact Content-Length.
+void countBytes(void* ctx, const char*, size_t n) {
+  *static_cast<size_t*>(ctx) += n;
+}
+
+// CSV download pass 2 sends at most the counted length. Padding covers rows added between passes.
+struct CappedSend {
+  WebServer* server;
+  size_t expected;
+  size_t sent;
+};
+
+void sendCapped(void* ctx, const char* data, size_t n) {
+  CappedSend* c = static_cast<CappedSend*>(ctx);
+  const size_t room = c->expected - c->sent;
+  const size_t take = n < room ? n : room;
+  if (take > 0) {
+    c->server->sendContent(data, take);
+    c->sent += take;
+  }
+}
+
 // One summary cell. A day with no minutes yet shows "--". Field 0 on time, 1 cycles, 2 min, 3 max.
 void summaryCell(const logrec::Summary& s, int field, char* out, size_t n) {
   if (s.minutes == 0) {
@@ -1301,9 +1323,16 @@ void Portal::logCsv() {
   const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
   server_.sendHeader("Content-Disposition", "attachment; filename=\"cooler-log.csv\"");
   server_.sendHeader("Connection", "close");
-  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  size_t total = 0;
+  log_export::streamCsv(log_, zone, countBytes, &total);
+  server_.setContentLength(total);
   server_.send(200, "application/octet-stream", "");
-  log_export::streamCsv(log_, zone, sendChunk, &server_);
+  CappedSend out{&server_, total, 0};
+  log_export::streamCsv(log_, zone, sendCapped, &out);
+  while (out.sent < total) {
+    static const char kPad[] = "\n";
+    sendCapped(&out, kPad, 1);
+  }
 }
 
 // Typed RESET confirmation for one period, the same pattern as factory reset (design 11.2).
