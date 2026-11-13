@@ -335,13 +335,13 @@ Minute averages, one record per minute, five channels (requirement section 14):
 - power (V × I)
 - cooling output: seconds ON within the minute (0–60, one byte). Bit 0 of the flags records the output state at the minute close. Cycle counts (section 9.5) use this bit.
 
-The two fields are independent. On-seconds counts all ON time in the minute, whatever the state at the close, and bit 0 records only the state at the close (the minute's end). Examples for records labelled by their start time: ON 00:00:10 to 00:00:50 gives on-seconds = 40 and bit 0 = 0 in the 00:00 record. ON 00:00:10 to 00:01:50 gives on-seconds = 50 and bit 0 = 1 in the 00:00 record (ON at its close, 00:01:00), and on-seconds = 50 and bit 0 = 0 in the 00:01 record (OFF at its close, 00:02:00). Resolution is 1 s, limited by the 1 s control task. Sub-second timing is not captured.
+The two fields are independent. On-seconds counts all ON time in the minute, whatever the state at the close, and bit 0 records only the state at the close (the minute's end). Examples for records labelled by their start time: ON 00:00:10 to 00:00:50 gives on-seconds = 40 and bit 0 = 0 in the 00:00 record. ON 00:00:10 to 00:01:50 gives on-seconds = 50 and bit 0 = 1 in the 00:00 record (ON at its close, 00:01:00), and on-seconds = 50 and bit 0 = 0 in the 00:01 record (OFF at its close, 00:02:00). Resolution is 1 s, limited by the 1 s control task. Sub-second timing is not captured. Averages are rounded to the nearest unit, with halves rounded away from zero (D-110).
 Each record stores a 2-byte flags field. A flag is set if its condition was true at any second in the minute:
 
 | Bit | Flag |
 |---|---|
 | 0 | output ON at minute close |
-| 1 | record incomplete (power applied mid-minute) |
+| 1 | record incomplete: fewer than 60 s accumulated (power applied mid-minute, or a short minute is flushed early). Any short minute sets it (D-110). |
 | 2 | device reset during the minute (watchdog or brownout) |
 | 3 | clock invalid |
 | 4 | temperature sensor fault |
