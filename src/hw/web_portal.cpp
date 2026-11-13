@@ -1143,7 +1143,7 @@ function draw(){
 }
 function load(auto){
  if(!OK||busy)return;busy=true;
- var u='/trend/data?ch1='+c1.value+'&ch2='+c2.value+'&span='+sec()+'&to='+(follow?0:end)+(auto?'':'&u=1');
+ var u='/trend/data?ch1='+c1.value+'&ch2='+c2.value+'&span='+sec()+'&to='+(follow?0:Math.round(end))+(auto?'':'&u=1');
  fetch(u).then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
  .then(function(j){data=j;now=j.now;if(follow)end=now;clamp();msg('');syncUi();draw();})
  .catch(function(e){msg('Trend data not available ('+e.message+').');})
