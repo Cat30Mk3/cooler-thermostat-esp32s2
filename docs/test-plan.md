@@ -297,8 +297,7 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | B4-03 | Graph against CSV | Spot-check 10 points on the graph against the CSV. | Each point matches its 5-minute average. |
 | B4-04 | Retention over 48 h | Run 50 h (in addition to B4-01 if time allows). | File window is between 24 and 48 h. |
 | B4-05 | Flash wear (risk 13) | Desk check of write count (144 per day) against the flash endurance figure. | **Not tested on the board.** Desk check only. |
-| B4-06 | CSV download on the iPhone | Tap Download CSV on the trend page, then return with Menu. | File saves (or previews) as expected. Menu button works after the download. |
-
+| B4-06 | CSV download on the iPhone | Tap Download CSV on the trend page, then return with Menu. | File saves (or previews) as expected. Menu button works after the download. Status: **Passed on the iPhone (2026-11-13).** Safari app (not captive portal): the Trend page stays open after Download, and Trend and Menu both work. Captive-portal sheet: Download shows the data table; the OS back button returns to Trend, then Menu works. The file has no `.csv` extension on iOS (accepted, D-124, FUTURE-2 help note). |
 **Trend page gate:** the Phase 4 trend page design (design 11.7, D-103) must be approved before B4-03.
 
 ---
