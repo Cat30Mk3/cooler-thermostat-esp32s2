@@ -690,7 +690,7 @@ Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h 
 
 - Flash: 4 MB. Phase 1–4 needs one app slot, NVS (about 20 KB), and a LittleFS log partition (about 256 KB). Much of the remaining space is unused.
 - OTA (Phase 5, required, section 16): feasible on 4 MB. Two app slots of about 1.69 MB each, plus OTA data (8 KB), NVS (20 KB), a 256 KB log partition and the boot area, come to about 3.7 MB. The log needs no RAM.
-- RAM: the log needs under 1 KB at any time for buffers. Phase 4 adds a RAM trend ring of about 576 five-minute points (48 h, D-125), the running Today and Yesterday accumulators, and a trend page buffer of about 8 KB (`g_trendHtml`). Internal DRAM is the binding limit on the ESP32-S2 (about 30 KB free with the current firmware). A 3000-record minute ring was rejected at link time (`.dram0.bss` overflow by 17,392 bytes, D-125). The exact figure is taken from the build report after the change, not estimated here.
+- RAM: the log needs under 1 KB at any time for buffers. Phase 4 adds a RAM trend ring of about 576 five-minute points (48 h, D-125), the running Today and Yesterday accumulators, and a trend page buffer of about 8 KB (`g_trendHtml`). Internal DRAM is the binding limit on the ESP32-S2 (about 30 KB free with the current firmware). A 3000-record minute ring was rejected at link time (`.dram0.bss` overflow by 17,392 bytes, D-125). The exact figure is taken from the build report after the change, not estimated here. Trend JSON and CSV are sent through a 1 KB buffer (`cfg::kHttpChunkBytes`, D-126), so the buffer adds 1 KB of stack per request and no heap. Build report after the change: RAM 28.9% (94,556 of 327,680 bytes).
 
 ---
 
