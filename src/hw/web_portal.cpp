@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits>
 
 #include "board_io.h"
 #include "clock_set.h"
@@ -560,10 +561,22 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
     onRequest();
     if (requireLogin()) sendPage(kSystemPage);
   });
-  ota_portal::attach(server_, [this] {
+  ota_portal::Hooks ota;
+  ota.gate = [this] {
     onRequest();
     return requireLogin();
-  });
+  };
+  ota.loggedIn = [this] { return session_.loggedIn(); };
+  ota.batteryV = [this] {
+    return live_.voltsValid ? live_.volts : std::numeric_limits<float>::quiet_NaN();
+  };
+  ota.coolerOff = [] { board_io::setCooler(false); };
+  ota.feedWatchdog = [] { board_io::feedWatchdog(); };
+  ota.scheduleReboot = [this] {
+    rebootPending_ = true;
+    rebootAtMs_ = nowMs_ + cfg::kRebootDelayMs;
+  };
+  ota_portal::attach(server_, ota);
   server_.on("/temp", HTTP_GET, [this] {
     onRequest();
     if (requireLogin()) tempPage();

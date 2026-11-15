@@ -1,6 +1,6 @@
 #pragma once
-// OTA web pages (design section 16.10). Serves the Maintenance page. The upload handler is
-// added separately. Login and request bookkeeping stay in web_portal; the caller passes them in.
+// OTA web pages (design section 16.10): the Maintenance page and the firmware upload.
+// Login, activity bookkeeping, and hardware access stay in web_portal and main; the caller passes them in.
 
 #include <WebServer.h>
 
@@ -8,7 +8,15 @@
 
 namespace ota_portal {
 
-// gate() runs the portal's per-request steps (activity and login). It returns true when the page may be served.
-void attach(WebServer& server, std::function<bool()> gate);
+struct Hooks {
+  std::function<bool()> gate;         // Maintenance page: per-request steps and login redirect; true to serve
+  std::function<bool()> loggedIn;     // upload: login check with no response (the upload handler sends the reply)
+  std::function<float()> batteryV;    // 12 V reading; NaN when not valid
+  std::function<void()> coolerOff;    // cooler forced OFF for the whole upload (D-132)
+  std::function<void()> feedWatchdog;
+  std::function<void()> scheduleReboot;  // reboot after the success page is sent
+};
+
+void attach(WebServer& server, const Hooks& hooks);
 
 }  // namespace ota_portal
