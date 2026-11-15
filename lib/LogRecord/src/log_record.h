@@ -110,6 +110,8 @@ struct Decimator {
 void decimatorReset(Decimator& d);
 bool decimatorPush(Decimator& d, const Record& r, DisplayPoint& out);
 bool decimatorFinish(Decimator& d, DisplayPoint& out);
+// Same point decimatorFinish would emit, without closing the open bucket. False if none is open.
+bool decimatorPeek(const Decimator& d, DisplayPoint& out);
 
 // Trend channel codes (design 11.7). kChannelNone means the channel is not shown.
 enum : uint8_t {
@@ -141,24 +143,78 @@ Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpo
 // Fixed-capacity RAM copy of the newest minute records, so the Trend page and summary
 // never scan flash (design 11.7). The caller owns the storage. Records must be pushed in
 // ascending epoch order. When full, push overwrites the oldest record.
-class RecordRing {
+// T must have an `epoch` member.
+template <typename T>
+class Ring {
 public:
-    RecordRing(Record* storage, size_t capacity);
-    void clear();
-    void push(const Record& r);
-    size_t size() const;
-    size_t capacity() const;
-    // Index 0 is the oldest record. Requires i < size().
-    const Record& at(size_t i) const;
-    // Index of the first record with epoch >= epoch, or size() if none.
-    size_t firstAtOrAfter(uint32_t epoch) const;
+    Ring(T* storage, size_t capacity)
+        : store_(storage), cap_(storage == nullptr ? 0 : capacity), head_(0), count_(0) {}
+    void clear() {
+        head_ = 0;
+        count_ = 0;
+    }
+    void push(const T& v) {
+        if (cap_ == 0) {
+            return;
+        }
+        if (count_ < cap_) {
+            store_[(head_ + count_) % cap_] = v;
+            count_++;
+        } else {
+            store_[head_] = v;
+            head_ = (head_ + 1) % cap_;
+        }
+    }
+    size_t size() const { return count_; }
+    size_t capacity() const { return cap_; }
+    // Index 0 is the oldest entry. Requires i < size().
+    const T& at(size_t i) const { return store_[(head_ + i) % cap_]; }
+    // Index of the first entry with epoch >= epoch, or size() if none.
+    size_t firstAtOrAfter(uint32_t epoch) const {
+        size_t lo = 0;
+        size_t hi = count_;
+        while (lo < hi) {
+            const size_t mid = lo + (hi - lo) / 2;
+            if (at(mid).epoch < epoch) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
 
 private:
-    Record* store_;
+    T* store_;
     size_t cap_;
     size_t head_;
     size_t count_;
 };
+
+using RecordRing = Ring<Record>;
+using DisplayRing = Ring<DisplayPoint>;
+
+// Running summary for one local day (design 9.5, 11.7). Fed every record in ascending order, so
+// the summary needs no flash scan. Gives the same result as summarize() over the same records.
+struct DayAccumulator {
+    uint32_t fromEpoch;
+    uint32_t toEpoch;
+    uint32_t minutes;
+    uint32_t onSeconds;
+    uint32_t cycles;
+    int16_t minTempCentiC;
+    int16_t maxTempCentiC;
+    // Previous record, kept even when it lies outside the window (cycle rule, design 9.5).
+    bool havePrev;
+    uint32_t prevEpoch;
+    bool prevOn;
+};
+
+// Starts a window [fromEpoch, toEpoch). Clears the stats but keeps the previous-record state,
+// so a cycle at the first minute of the window is still counted.
+void dayWindow(DayAccumulator& a, uint32_t fromEpoch, uint32_t toEpoch);
+void dayAdd(DayAccumulator& a, const Record& r);
+Summary dayResult(const DayAccumulator& a);
 
 // Same result as summarize() over the records held by the ring.
 Summary summarizeRing(const RecordRing& ring, uint32_t fromEpoch, uint32_t toEpoch);

@@ -687,8 +687,98 @@ void test_ring_summary_matches_array_summary_across_wrap(void) {
   TEST_ASSERT_EQUAL_UINT32(2, fromRing.cycles);  // edges at 180 s and 300 s
 }
 
+void test_day_accumulator_matches_summarize_across_window_reset(void) {
+  constexpr uint16_t kOutputOnBit = 1u << 0;
+  // ON at 180 s and 300 s, OFF elsewhere. The first window [0, 180) ends just before the 180 s edge,
+  // so the second window must still count that cycle from the OFF minute at 120 s.
+  Record all[6];
+  const bool on[6] = {false, false, false, true, false, true};
+  for (int i = 0; i < 6; i++) {
+    all[i] = Record{};
+    all[i].epoch = static_cast<uint32_t>(i) * 60;
+    all[i].sample.onSeconds = on[i] ? 60 : 0;
+    all[i].sample.tempCentiC = static_cast<int16_t>(2000 + i * 10);
+    all[i].sample.flags = on[i] ? kOutputOnBit : 0;
+  }
+  DayAccumulator acc{};
+  dayWindow(acc, 0, 180);
+  for (int i = 0; i < 6; i++) {
+    dayAdd(acc, all[i]);
+  }
+  Summary first = dayResult(acc);
+  Summary firstRef = summarize(all, 6, 0, 180);
+  TEST_ASSERT_EQUAL_UINT32(firstRef.cycles, first.cycles);
+  TEST_ASSERT_EQUAL_UINT32(firstRef.minutes, first.minutes);
+
+  dayWindow(acc, 180, 360);
+  for (int i = 0; i < 6; i++) {
+    dayAdd(acc, all[i]);
+  }
+  Summary second = dayResult(acc);
+  Summary secondRef = summarize(all, 6, 180, 360);
+  TEST_ASSERT_EQUAL_UINT32(secondRef.minutes, second.minutes);
+  TEST_ASSERT_EQUAL_UINT32(secondRef.onSeconds, second.onSeconds);
+  TEST_ASSERT_EQUAL_UINT32(secondRef.cycles, second.cycles);
+  TEST_ASSERT_DOUBLE_WITHIN(0.0001, secondRef.onPercent, second.onPercent);
+  TEST_ASSERT_EQUAL_INT16(secondRef.minTempCentiC, second.minTempCentiC);
+  TEST_ASSERT_EQUAL_INT16(secondRef.maxTempCentiC, second.maxTempCentiC);
+  TEST_ASSERT_EQUAL_UINT32(2, second.cycles);
+}
+
+void test_day_accumulator_empty_window_reports_no_minutes(void) {
+  DayAccumulator acc{};
+  dayWindow(acc, 1000, 2000);
+  Summary s = dayResult(acc);
+  TEST_ASSERT_EQUAL_UINT32(0, s.minutes);
+  TEST_ASSERT_EQUAL_UINT32(0, s.cycles);
+  TEST_ASSERT_DOUBLE_WITHIN(0.0001, 0.0, s.onPercent);
+}
+
+void test_decimator_peek_matches_finish_and_keeps_bucket_open(void) {
+  Decimator d{};
+  decimatorReset(d);
+  for (uint32_t i = 0; i < 3; i++) {
+    Record r{};
+    r.epoch = 600 + i * 60;  // bucket starting at 600
+    r.sample.tempCentiC = static_cast<int16_t>(2000 + i * 100);
+    DisplayPoint ignored{};
+    TEST_ASSERT_FALSE(decimatorPush(d, r, ignored));
+  }
+  DisplayPoint peeked{};
+  TEST_ASSERT_TRUE(decimatorPeek(d, peeked));
+  TEST_ASSERT_EQUAL_UINT8(3, peeked.count);
+  TEST_ASSERT_EQUAL_UINT32(600, peeked.epoch);
+  TEST_ASSERT_EQUAL_INT16(2100, peeked.tempCentiC);
+  // Peek leaves the bucket open, so finish still emits the same point.
+  DisplayPoint finished{};
+  TEST_ASSERT_TRUE(decimatorFinish(d, finished));
+  TEST_ASSERT_EQUAL_UINT32(peeked.epoch, finished.epoch);
+  TEST_ASSERT_EQUAL_INT16(peeked.tempCentiC, finished.tempCentiC);
+  TEST_ASSERT_EQUAL_UINT8(peeked.count, finished.count);
+  DisplayPoint none{};
+  TEST_ASSERT_FALSE(decimatorPeek(d, none));
+}
+
+void test_display_ring_keeps_newest_points_in_order(void) {
+  DisplayPoint store[3];
+  DisplayRing ring(store, 3);
+  for (uint32_t i = 0; i < 5; i++) {
+    DisplayPoint p{};
+    p.epoch = i * 300;
+    ring.push(p);
+  }
+  TEST_ASSERT_EQUAL_UINT32(3, static_cast<uint32_t>(ring.size()));
+  TEST_ASSERT_EQUAL_UINT32(600, ring.at(0).epoch);
+  TEST_ASSERT_EQUAL_UINT32(1200, ring.at(2).epoch);
+  TEST_ASSERT_EQUAL_UINT32(1, static_cast<uint32_t>(ring.firstAtOrAfter(900)));
+}
+
 int main(void) {
   UNITY_BEGIN();
+  RUN_TEST(test_day_accumulator_matches_summarize_across_window_reset);
+  RUN_TEST(test_day_accumulator_empty_window_reports_no_minutes);
+  RUN_TEST(test_decimator_peek_matches_finish_and_keeps_bucket_open);
+  RUN_TEST(test_display_ring_keeps_newest_points_in_order);
   RUN_TEST(test_ring_wraps_and_keeps_newest_in_order);
   RUN_TEST(test_ring_first_at_or_after_uses_epoch_order);
   RUN_TEST(test_ring_summary_matches_array_summary_across_wrap);

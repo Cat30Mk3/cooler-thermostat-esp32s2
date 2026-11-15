@@ -238,6 +238,14 @@ bool decimatorFinish(Decimator& d, DisplayPoint& out) {
     return true;
 }
 
+bool decimatorPeek(const Decimator& d, DisplayPoint& out) {
+    if (d.count == 0) {
+        return false;
+    }
+    emitBucket(d, out);
+    return true;
+}
+
 size_t decimate(const Record* in, size_t n, DisplayPoint* out, size_t outCap) {
     if (in == nullptr || out == nullptr) {
         return 0;
@@ -327,45 +335,48 @@ Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpo
     return summarizeImpl(n, [in](size_t i) -> const Record& { return in[i]; }, fromEpoch, toEpoch);
 }
 
-RecordRing::RecordRing(Record* storage, size_t capacity)
-    : store_(storage), cap_(storage == nullptr ? 0 : capacity), head_(0), count_(0) {}
-
-void RecordRing::clear() {
-    head_ = 0;
-    count_ = 0;
+void dayWindow(DayAccumulator& a, uint32_t fromEpoch, uint32_t toEpoch) {
+    a.fromEpoch = fromEpoch;
+    a.toEpoch = toEpoch;
+    a.minutes = 0;
+    a.onSeconds = 0;
+    a.cycles = 0;
+    a.minTempCentiC = 0;
+    a.maxTempCentiC = 0;
 }
 
-void RecordRing::push(const Record& r) {
-    if (cap_ == 0) {
-        return;
-    }
-    if (count_ < cap_) {
-        store_[(head_ + count_) % cap_] = r;
-        count_++;
-    } else {
-        store_[head_] = r;
-        head_ = (head_ + 1) % cap_;
-    }
-}
-
-size_t RecordRing::size() const { return count_; }
-
-size_t RecordRing::capacity() const { return cap_; }
-
-const Record& RecordRing::at(size_t i) const { return store_[(head_ + i) % cap_]; }
-
-size_t RecordRing::firstAtOrAfter(uint32_t epoch) const {
-    size_t lo = 0;
-    size_t hi = count_;
-    while (lo < hi) {
-        const size_t mid = lo + (hi - lo) / 2;
-        if (at(mid).epoch < epoch) {
-            lo = mid + 1;
+void dayAdd(DayAccumulator& a, const Record& r) {
+    if (r.epoch >= a.fromEpoch && r.epoch < a.toEpoch) {
+        if (a.minutes == 0) {
+            a.minTempCentiC = r.sample.tempCentiC;
+            a.maxTempCentiC = r.sample.tempCentiC;
         } else {
-            hi = mid;
+            if (r.sample.tempCentiC < a.minTempCentiC) a.minTempCentiC = r.sample.tempCentiC;
+            if (r.sample.tempCentiC > a.maxTempCentiC) a.maxTempCentiC = r.sample.tempCentiC;
+        }
+        a.minutes++;
+        a.onSeconds += r.sample.onSeconds;
+        const bool onAtClose = (r.sample.flags & kFlagOutputOn) != 0;
+        if (onAtClose && a.havePrev && a.prevEpoch + kMinuteSeconds == r.epoch && !a.prevOn) {
+            a.cycles++;
         }
     }
-    return lo;
+    a.havePrev = true;
+    a.prevEpoch = r.epoch;
+    a.prevOn = (r.sample.flags & kFlagOutputOn) != 0;
+}
+
+Summary dayResult(const DayAccumulator& a) {
+    Summary s{};
+    s.minutes = a.minutes;
+    s.onSeconds = a.onSeconds;
+    s.cycles = a.cycles;
+    s.minTempCentiC = a.minTempCentiC;
+    s.maxTempCentiC = a.maxTempCentiC;
+    if (a.minutes > 0) {
+        s.onPercent = 100.0 * a.onSeconds / (static_cast<double>(a.minutes) * kMinuteSeconds);
+    }
+    return s;
 }
 
 Summary summarizeRing(const RecordRing& ring, uint32_t fromEpoch, uint32_t toEpoch) {
