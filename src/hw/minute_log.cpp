@@ -181,6 +181,7 @@ void Log::syncDay(uint32_t nowS) {
 // reset first. Costs one read pass over both files, so it runs only at boot, after a zone change,
 // or after a backward clock step across midnight.
 void Log::rebuild(uint32_t nowS) {
+  const uint32_t t0 = millis();
   trend_.clear();
   logrec::decimatorReset(dec_);
   today_ = logrec::DayAccumulator{};
@@ -207,6 +208,7 @@ void Log::rebuild(uint32_t nowS) {
     feed(logrec::Record{batch_.firstEpoch + static_cast<uint32_t>(i) * logrec::kMinuteSeconds,
                         batch_.samples[i]});
   }
+  if (cfg::kDiagTiming) Serial.printf("DIAG rebuild %lu ms\n", static_cast<unsigned long>(millis() - t0));
 }
 
 void Log::writeBatch(uint8_t index) {

@@ -736,6 +736,7 @@ void Portal::stop() {
 
 void Portal::onRequest() {
   session_.touch(nowMs_);
+  if (cfg::kDiagTiming) Serial.printf("DIAG PAGE %s at %lu ms\n", server_.uri().c_str(), static_cast<unsigned long>(millis()));
 }
 
 bool Portal::requireLogin() {
@@ -1207,8 +1208,17 @@ void sendChunk(void* ctx, const char* data, size_t n) {
 }
 
 // CSV rows are read from flash one at a time, so the watchdog is fed on every chunk sent.
+struct CsvTally {
+  WebServer* server;
+  unsigned long calls;
+  unsigned long bytes;
+};
+
 void sendCsvChunk(void* ctx, const char* data, size_t n) {
-  static_cast<WebServer*>(ctx)->sendContent(data, n);
+  CsvTally* t = static_cast<CsvTally*>(ctx);
+  t->server->sendContent(data, n);
+  t->calls++;
+  t->bytes += n;
   board_io::feedWatchdog();
 }
 
@@ -1260,6 +1270,7 @@ void Portal::flushLog() {
 }
 
 void Portal::trendPage() {
+  const uint32_t t0 = millis();
   const bool ok = live_.clockValid;
   const char* notice = ok ? "" : "<div class='msg'>Clock not set. Set the clock to see the trend.</div>";
   if (!ok) {
@@ -1273,6 +1284,7 @@ void Portal::trendPage() {
     return;
   }
   sendPage(g_trendHtml);
+  if (cfg::kDiagTiming) Serial.printf("DIAG trendPage %lu ms\n", static_cast<unsigned long>(millis() - t0));
 }
 
 // Trend JSON for the page. A clock that is not valid has no meaningful times, so it is refused (D-118).
@@ -1281,6 +1293,7 @@ void Portal::trendData() {
     sendText(503, "Clock not set");
     return;
   }
+  const uint32_t t0 = millis();
   unsigned long ch1 = 0;
   unsigned long ch2 = 0;
   unsigned long spanS = 0;
@@ -1298,18 +1311,27 @@ void Portal::trendData() {
   server_.send(200, "application/json", "");
   log_export::writeTrendJson(log_, zone, nowS, startS, endS, static_cast<uint8_t>(ch1),
                              static_cast<uint8_t>(ch2), sendChunk, &server_);
+  if (cfg::kDiagTiming) Serial.printf("DIAG trendData %lu ms span %lu s\n", static_cast<unsigned long>(millis() - t0), spanS);
 }
 
 // Full log as CSV, sent as a download (design 11.7). Content-Disposition asks for a file save. The type is
 // text/csv so iOS Safari keeps the .csv extension. The octet-stream type saved the file with no extension.
 void Portal::logCsv() {
+  const uint32_t t0 = millis();
+  if (cfg::kDiagTiming) Serial.printf("DIAG DOWNLOAD start at %lu ms, control and logging paused\n", static_cast<unsigned long>(t0));
   flushLog();
   const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
   server_.sendHeader("Content-Disposition", "attachment; filename=\"cooler-log.csv\"");
   server_.sendHeader("Connection", "close");
   server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server_.send(200, "text/csv", "");
-  log_export::streamCsv(log_, zone, sendCsvChunk, &server_);
+  CsvTally tally{&server_, 0, 0};
+  log_export::streamCsv(log_, zone, sendCsvChunk, &tally);
+  if (cfg::kDiagTiming) {
+    Serial.printf("DIAG DOWNLOAD done %lu ms, %lu calls, %lu bytes, page unblocked at %lu ms\n",
+                  static_cast<unsigned long>(millis() - t0), static_cast<unsigned long>(tally.calls),
+                  static_cast<unsigned long>(tally.bytes), static_cast<unsigned long>(millis()));
+  }
 }
 
 // Typed RESET confirmation for one period, the same pattern as factory reset (design 11.2).
