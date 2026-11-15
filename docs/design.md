@@ -530,20 +530,20 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 | Page | Phase | Content |
 |---|---|---|
 | Login | 2 | PIN entry |
-| Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); link to Menu; Save & Exit and Cancel & Exit (11.4); plain Exit |
-| Menu | 2 | links to the settings pages and System; Save & Exit and Cancel & Exit (11.4). No plain Exit, which is on Main and System only. Built so new entries can be added later |
-| System | 2 | health line (`GAP=`, RAM since boot); lvcCut, lvcRestore and AP timeout (minutes, default 60); Apply, Exit and reboot (with confirmation) |
+| Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); Menu button only |
+| Menu | 2 | links to the settings pages and System; Save & Exit and Cancel & Exit (11.4). No plain Exit on Menu (11.4). Built so new entries can be added later |
+| System | 2 | health line (`GAP=`, RAM since boot); lvcCut, lvcRestore and AP timeout (minutes, default 60); Apply, Reboot (with confirmation), Factory Reset and Menu buttons |
 | Temperature settings | 2 | min and max setpoints, mode, manual ON/OFF, temperature offset, hard limits, LVC cut-off and restore; Apply and Menu buttons (11.4, 11.5) |
 | Clock settings | 2 | time zone, date and time; Sync from this device, Set Clock and Menu buttons (11.5) |
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
 | Graph | 4 | section 9.5 |
 | Log download | 4 | CSV |
-| Maintenance | 5 | version, active slot and last update result (verified or rolled back); file picker, size and target slot, 12 V pre-check; Update with confirmation, progress and result; Menu and Exit (16.3, D-129). Linked from Menu |
+| Maintenance | 5 | version, active slot and last update result (verified or rolled back); file picker, size and target slot, 12 V pre-check; Choose file, Update with confirmation, progress and result; Menu only, no plain Exit (16.10, D-129, D-130). Linked from Menu |
 | Factory reset | 2 | reached from the System page; a warning page, then a second cautionary confirm, then reset, all settings (8.3, 11.5) |
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
 
-Layout decided (2026-10-29) and approved by the user for the main page (2026-11-02). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, a link to Menu, and Exit. Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), LVC cut-off and restore (0.1 V, Apply, D-87), Exit and reboot (with confirmation), and a link to Factory reset. Settings pages: an Apply button and a Menu button on each page, validated, applied to the running controller only (11.4, 11.5). PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 trend page is specified in 11.7 (proposed 2026-11-12, pending approval). The JSON status endpoint (11.3) fields are fixed by this layout.
+Layout decided (2026-10-29) and approved by the user for the main page (2026-11-02). The user prefers the simple matrix clock style. Main page: the data above, an expandable alarm list, and a Menu button only (corrected 2026-11-15). Menu page: links to the settings pages and System, extensible for future pages. System page: health line (`GAP=`), LVC cut-off and restore (0.1 V, Apply, D-87), Reboot (with confirmation), Factory Reset and Menu buttons (corrected 2026-11-15). Settings pages: an Apply button and a Menu button on each page, validated, applied to the running controller only (11.4, 11.5). PIN asked once per AP session. Temperature offset on the Temperature page (Q3). Delivery in two stages: Stage 1 is AP, login, Menu, Main and System. Stage 2 is Temperature, Clock and Factory reset. The Phase 4 trend page is specified in 11.7 (proposed 2026-11-12, pending approval). The JSON status endpoint (11.3) fields are fixed by this layout.
 
 ### 11.3 Alarm list on the main page (proposed, pending approval)
 
@@ -558,7 +558,7 @@ Layout decided (2026-10-29) and approved by the user for the main page (2026-11-
 
 - Settings pages (Temperature, System) have an **Apply** button and a **Menu** button. Apply validates the values and changes the running controller only. Nothing is written to NVS. Menu returns to the Menu page and neither applies nor discards. The page says "applied, use Save & Exit to keep them". The Clock page has no Apply; its Sync and Set Clock buttons write the DS3231 and save the zone at once (11.5, D-96).
 - The running settings are compared with the NVS copy. A counter of changed settings drives the "unsaved changes" message. Stage 1 has no settings, so the count is 0.
-- **Save & Exit** and **Cancel & Exit** appear on Main and on Menu. Plain **Exit** stays on Main and System (D-77); Menu has no plain Exit (user, 2026-10-30). Confirm pages have a **Back** button (not Cancel) that returns to the page of origin. Login Cancel stays a plain close with no save.
+- **Save & Exit** and **Cancel & Exit** appear on Menu. Plain **Exit** is not used on Main or System (corrected 2026-11-15; D-77 originally placed it there); Menu has no plain Exit (user, 2026-10-30). Confirm pages have a **Back** button (not Cancel) that returns to the page of origin. Login Cancel stays a plain close with no save.
 - Save & Exit and Cancel & Exit both open the shared confirm page (the D-77 confirm page, styled as in D-78). The reason is passed to it as a query parameter, `reason=save` or `reason=cancel`.
   - Save & Exit confirm: "Save N changes and exit?" with the count N, then Confirm and Cancel.
   - Cancel & Exit confirm: "Discard N unsaved changes and exit?" with the count N, then Confirm and Cancel.
@@ -833,6 +833,28 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 - Partition table (16.2) and the log partition position fixed in Phase 1.
 - `FW_VERSION` in Phase 1.
 - The Maintenance page and upload route are reserved in the Phase 2 web structure. The upload handler is added in Phase 5.
+
+### 16.10 User workflow (decided 2026-11-15, D-130)
+
+Entry: Menu > Maintenance (AP open and logged in). The page shows the firmware version, running slot, last update result and live battery voltage. Buttons: **Choose file** and **Menu** (header). Menu returns to the Menu page.
+
+1. **Choose file.** The browser file picker opens (`.bin` only). **Cancel** in the picker returns to Maintenance with no change.
+2. **Browser check, before any transfer.** The page checks the chosen file:
+   - size fits the inactive slot;
+   - first bytes are the ESP image magic and the header chip ID is ESP32-S2.
+   
+   A failure returns to Maintenance with a red message, for example "Not an ESP32-S2 firmware file. Nothing was sent." The file is not sent.
+3. **File chosen.** The page shows the file name, size and target slot ("will install to app1") and the 12 V reading. Buttons: **Update** and **Cancel**. Cancel clears the file and returns to Maintenance. Update is disabled while 12 V is below 12.5 V.
+4. **Confirm.** Update opens the confirm page: "Install version X to appN? The cooler keeps running during the install. The device reboots when it is done." Buttons: **Install** and **Back**. Back returns to Maintenance with the file still chosen.
+5. **Install, device checks.** The device repeats the 12 V check and the header and size checks at upload start, before any flash write. A failure returns to Maintenance with the reason, for example "Battery 12.1 V. Updates need 12.5 V or more. Nothing was changed." No progress is shown.
+6. **Upload.** Progress shows percentage and bytes sent. Cancel is not offered during the upload. Closing the browser or losing the AP connection aborts the write. The partial image is discarded, the running firmware is unchanged and the cooler keeps controlling.
+7. **Success.** "Installed version X to appN. The device is rebooting. Reconnect in about 30 seconds." The device reboots. The cooler starts OFF and follows normal startup (16.3 step 5).
+8. **After reboot.** Maintenance shows "Installed, verifying", then "Verified" or "Rolled back" (16.3 steps 6 and 7).
+9. **Upload failure** (device rejects, or the transfer breaks). "Upload failed: [reason]. Nothing was changed." Maintenance is shown again.
+
+Open for implementation: step 2 needs a small script on the Maintenance page to read the first bytes of the chosen file in the browser. The device check in step 5 remains as the backstop.
+
+Manual rollback to the previous slot is the second part of this phase, after Update is verified on hardware (D-130).
 
 ---
 
