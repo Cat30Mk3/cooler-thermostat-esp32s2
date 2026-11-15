@@ -1203,23 +1203,42 @@ bool parseSpan(const String& text, unsigned long& spanS) {
   return false;
 }
 
-void sendChunk(void* ctx, const char* data, size_t n) {
-  static_cast<WebServer*>(ctx)->sendContent(data, n);
-}
-
-// CSV rows are read from flash one at a time, so the watchdog is fed on every chunk sent.
-struct CsvTally {
+// Output is batched into kHttpChunkBytes sends. A send per small piece (one trend point or CSV row) was slow on the softAP.
+struct ChunkBuffer {
   WebServer* server;
+  char buf[cfg::kHttpChunkBytes];
+  size_t used;
   unsigned long calls;
   unsigned long bytes;
 };
 
-void sendCsvChunk(void* ctx, const char* data, size_t n) {
-  CsvTally* t = static_cast<CsvTally*>(ctx);
-  t->server->sendContent(data, n);
-  t->calls++;
-  t->bytes += n;
+void sendRaw(ChunkBuffer* b, const char* data, size_t n) {
+  b->server->sendContent(data, n);
+  b->calls++;
+  b->bytes += n;
+}
+
+void flushChunk(ChunkBuffer* b) {
+  if (b->used > 0) {
+    sendRaw(b, b->buf, b->used);
+    b->used = 0;
+  }
+}
+
+void bufferChunk(void* ctx, const char* data, size_t n) {
+  ChunkBuffer* b = static_cast<ChunkBuffer*>(ctx);
+  // CSV rows are read from flash one at a time, so the watchdog is fed on every piece.
   board_io::feedWatchdog();
+  if (n >= sizeof b->buf) {
+    flushChunk(b);
+    sendRaw(b, data, n);
+    return;
+  }
+  if (b->used + n > sizeof b->buf) {
+    flushChunk(b);
+  }
+  memcpy(b->buf + b->used, data, n);
+  b->used += n;
 }
 
 // One summary cell. A day with no minutes yet shows "--". Field 0 on time, 1 cycles, 2 min, 3 max.
@@ -1309,9 +1328,14 @@ void Portal::trendData() {
   const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
   server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server_.send(200, "application/json", "");
+  ChunkBuffer out{&server_, {}, 0, 0, 0};
   log_export::writeTrendJson(log_, zone, nowS, startS, endS, static_cast<uint8_t>(ch1),
-                             static_cast<uint8_t>(ch2), sendChunk, &server_);
-  if (cfg::kDiagTiming) Serial.printf("DIAG trendData %lu ms span %lu s\n", static_cast<unsigned long>(millis() - t0), spanS);
+                             static_cast<uint8_t>(ch2), bufferChunk, &out);
+  flushChunk(&out);
+  if (cfg::kDiagTiming) {
+    Serial.printf("DIAG trendData %lu ms span %lu s, %lu sends, %lu bytes\n", static_cast<unsigned long>(millis() - t0),
+                  spanS, out.calls, out.bytes);
+  }
 }
 
 // Full log as CSV, sent as a download (design 11.7). Content-Disposition asks for a file save. The type is
@@ -1325,12 +1349,13 @@ void Portal::logCsv() {
   server_.sendHeader("Connection", "close");
   server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server_.send(200, "text/csv", "");
-  CsvTally tally{&server_, 0, 0};
-  log_export::streamCsv(log_, zone, sendCsvChunk, &tally);
+  ChunkBuffer out{&server_, {}, 0, 0, 0};
+  log_export::streamCsv(log_, zone, bufferChunk, &out);
+  flushChunk(&out);
   if (cfg::kDiagTiming) {
-    Serial.printf("DIAG DOWNLOAD done %lu ms, %lu calls, %lu bytes, page unblocked at %lu ms\n",
-                  static_cast<unsigned long>(millis() - t0), static_cast<unsigned long>(tally.calls),
-                  static_cast<unsigned long>(tally.bytes), static_cast<unsigned long>(millis()));
+    Serial.printf("DIAG DOWNLOAD done %lu ms, %lu sends, %lu bytes, page unblocked at %lu ms\n",
+                  static_cast<unsigned long>(millis() - t0), out.calls, out.bytes,
+                  static_cast<unsigned long>(millis()));
   }
 }
 

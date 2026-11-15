@@ -62,6 +62,7 @@ constexpr size_t kEnergyRecordCap = 256;          // buffer for the energy recor
 constexpr uint32_t kLogRecordsPerFile = 1440;     // one file holds 24 h of minute records (9.2)
 constexpr uint32_t kLogFlushMinIntervalS = 60;    // partial batch flush at most this often (risk 33)
 constexpr size_t kTrendPointsMax = 576;           // RAM trend ring: 48 h of 5-minute points (design 9.5, D-125)
+constexpr size_t kHttpChunkBytes = 1024;      // Trend JSON and CSV are batched into sends of this size (one send per row was ~13 ms each)
 constexpr bool kDiagTiming = true;                // serial timing prints for Trend, CSV and rebuild; set false before release
 constexpr uint32_t kLogSamplePeriodMs = 1000;     // minute accumulator feed, same rate as the control loop
 constexpr int kClockMaxYear = 2099;
