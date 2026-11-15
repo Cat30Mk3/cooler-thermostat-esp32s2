@@ -25,6 +25,9 @@ namespace {
 // Design 11 alarm code for the boot warning. It is web-only and has no LED code (D-59).
 constexpr uint8_t kBootWarningCode = 11;
 
+// Absolute URL so the redirect works whatever host name the probe used.
+constexpr char kCaptiveLandingUrl[] = "http://192.168.4.1/main";
+
 // Pages are plain string constants in flash. Scripts poll /status every 2 s.
 // Same markup and CSS as the matrix clock AP login page, so the two portals look alike.
 constexpr char kLoginPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler AP Setup</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}label{display:block;font-size:.85em;color:#555;margin-bottom:2px;}input[type=password]{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:4px;font-size:1em;margin-bottom:8px;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}</style></head><body><div class='c'><h1>Cooler AP Setup</h1><div class='bdy'>
@@ -663,6 +666,11 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
     onRequest();
     if (requireLogin()) sendPage(kRebootConfirmPage);
   });
+  // Windows connectivity probes. A redirect with an absolute URL makes Windows open the portal page.
+  // Probes are not user activity, so they do not reset the AP inactivity timer (design 11.4).
+  for (const char* probe : {"/connecttest.txt", "/redirect", "/ncsi.txt"}) {
+    server_.on(probe, HTTP_GET, [this] { redirect(kCaptiveLandingUrl); });
+  }
   // Captive portal: any other address (including the phone's connectivity checks) goes to /.
   server_.onNotFound([this] {
     onRequest();
