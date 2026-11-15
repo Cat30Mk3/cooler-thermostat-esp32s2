@@ -124,31 +124,34 @@ void test_ota_gate_does_nothing_when_not_pending(void) {
   ota_check::HealthGate g;
   g.begin(false, 0);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kNone),
-                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs * 2, false, false, false)));
+                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs * 2, false, false)));
   TEST_ASSERT_FALSE(g.pending());
 }
 
-void test_ota_gate_marks_valid_once_all_bits_hold(void) {
+void test_ota_gate_marks_valid_once_sensor_and_scheduler_hold(void) {
   ota_check::HealthGate g;
   g.begin(true, 1000);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kNone),
-                        static_cast<int>(g.tick(2000, true, true, false)));
+                        static_cast<int>(g.tick(2000, true, false)));
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kMarkValid),
-                        static_cast<int>(g.tick(3000, true, true, true)));
+                        static_cast<int>(g.tick(3000, true, true)));
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kNone),
-                        static_cast<int>(g.tick(4000, true, true, true)));
+                        static_cast<int>(g.tick(4000, true, true)));
   TEST_ASSERT_FALSE(g.pending());
 }
 
-void test_ota_gate_rolls_back_at_timeout_without_health(void) {
+void test_ota_gate_reports_timeout_once_and_stays_pending(void) {
   ota_check::HealthGate g;
   g.begin(true, 0);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kNone),
-                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs - 1, true, true, false)));
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kRollback),
-                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs, true, true, false)));
+                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs - 1, true, false)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kTimedOut),
+                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs, true, false)));
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kNone),
-                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs + 1, true, true, false)));
+                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs + 1, true, false)));
+  TEST_ASSERT_TRUE(g.pending());
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kMarkValid),
+                        static_cast<int>(g.tick(cfg::kOtaHealthTimeoutMs + 2, true, true)));
 }
 
 void test_ota_gate_timeout_is_correct_across_millis_wrap(void) {
@@ -156,9 +159,9 @@ void test_ota_gate_timeout_is_correct_across_millis_wrap(void) {
   const uint32_t start = 0xFFFFFFF0u;
   g.begin(true, start);
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kNone),
-                        static_cast<int>(g.tick(start + cfg::kOtaHealthTimeoutMs - 1, false, false, false)));
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kRollback),
-                        static_cast<int>(g.tick(start + cfg::kOtaHealthTimeoutMs, false, false, false)));
+                        static_cast<int>(g.tick(start + cfg::kOtaHealthTimeoutMs - 1, false, false)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::HealthGate::Action::kTimedOut),
+                        static_cast<int>(g.tick(start + cfg::kOtaHealthTimeoutMs, false, false)));
 }
 
 int main(void) {
@@ -176,8 +179,8 @@ int main(void) {
   RUN_TEST(test_ota_release_version_is_accepted);
   RUN_TEST(test_ota_test_word_after_version_terminator_is_ignored);
   RUN_TEST(test_ota_gate_does_nothing_when_not_pending);
-  RUN_TEST(test_ota_gate_marks_valid_once_all_bits_hold);
-  RUN_TEST(test_ota_gate_rolls_back_at_timeout_without_health);
+  RUN_TEST(test_ota_gate_marks_valid_once_sensor_and_scheduler_hold);
+  RUN_TEST(test_ota_gate_reports_timeout_once_and_stays_pending);
   RUN_TEST(test_ota_gate_timeout_is_correct_across_millis_wrap);
   return UNITY_END();
 }

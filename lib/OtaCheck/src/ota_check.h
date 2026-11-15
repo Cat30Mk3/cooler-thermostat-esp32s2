@@ -23,26 +23,29 @@ enum class Reject : uint8_t {
 // imageSize: total upload size. slotSize: size of the inactive app slot.
 Reject checkImage(float batteryV, const uint8_t* head, size_t headLen, size_t imageSize, size_t slotSize);
 
-// Post-update health gate (16.3 step 6). After an update the new image must report all
-// three health bits within the timeout, then it is marked valid. Otherwise it rolls back.
+// Post-update health gate (16.3 step 6, D-134). After an update the new image is marked valid
+// once the sensor and control loop are healthy. The web portal is not gated: connecting to the
+// AP is manual, so it cannot be timed. If the timeout passes first, a warning is raised once,
+// the image is not marked valid, and the gate stays pending. No automatic rollback.
 class HealthGate {
  public:
   enum class Action : uint8_t {
     kNone,
-    kMarkValid,  // all health bits held: mark the running image valid (once)
-    kRollback,   // timeout passed first: roll back and reboot (once)
+    kMarkValid,  // sensor and scheduler held: mark the running image valid (once)
+    kTimedOut,   // timeout passed without health: warn once, keep pending
   };
 
   // pendingVerify: the running image was installed by OTA and is not yet marked valid.
   void begin(bool pendingVerify, uint32_t nowMs);
 
   // Call each pass with the current health bits and millis().
-  Action tick(uint32_t nowMs, bool sensorOk, bool schedulerOk, bool webOk);
+  Action tick(uint32_t nowMs, bool sensorOk, bool schedulerOk);
 
   bool pending() const { return pending_; }
 
  private:
   bool pending_ = false;
+  bool timeoutReported_ = false;
   uint32_t startMs_ = 0;
 };
 
