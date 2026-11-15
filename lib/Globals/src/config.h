@@ -148,7 +148,6 @@ constexpr uint32_t kApExitDelayMs = 1000;     // lets the exit page reach the br
 constexpr uint32_t kRebootDelayMs = 1500;     // lets the reboot page reach the browser
 constexpr uint16_t kWebPort = 80;
 constexpr uint16_t kDnsPort = 53;             // captive portal: every name resolves to the AP
-constexpr uint32_t kDnsTtlS = 60;             // short TTL so a changed AP address is picked up quickly
 constexpr uint8_t kApIp[4] = {192, 168, 4, 1};
 constexpr size_t kStatusJsonBytes = 1024;     // fixed buffer for the /status reply
 constexpr size_t kSettingsJsonBytes = 768;    // fixed buffer for the /settings reply

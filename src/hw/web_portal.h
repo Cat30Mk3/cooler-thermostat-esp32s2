@@ -3,8 +3,8 @@
 // the HTTP pages. The open/closed rules and the PIN login live in ap_session; this layer
 // applies them to the radio and the server.
 
+#include <DNSServer.h>
 #include <WebServer.h>
-#include <WiFiUdp.h>
 
 #include "ap_session.h"
 #include "app_state.h"
@@ -26,7 +26,6 @@ class Portal {
  private:
   void start();
   void stop();
-  void serviceDns();
 
   void onRequest();
   bool requireLogin();
@@ -73,7 +72,7 @@ class Portal {
   ClockRtc& clock_;
   minute_log::Log& log_;
   WebServer server_;
-  WiFiUDP dns_;
+  DNSServer dns_;
   bool running_ = false;
   uint32_t nowMs_ = 0;
   bool exitPending_ = false;

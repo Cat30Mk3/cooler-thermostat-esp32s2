@@ -8,7 +8,6 @@
 #include <string.h>
 
 #include "board_io.h"
-#include "captive_dns.h"
 #include "clock_set.h"
 #include "config.h"
 #include "energy.h"
@@ -705,24 +704,8 @@ void Portal::service(uint32_t nowMs) {
   }
   if (!running_) return;
 
-  serviceDns();
+  dns_.processNextRequest();
   server_.handleClient();
-}
-
-void Portal::serviceDns() {
-  if (dns_.parsePacket() <= 0) return;
-  uint8_t query[captive_dns::kMaxPacket];
-  const int n = dns_.read(query, sizeof(query));
-  // Capture the sender before writing: beginPacket and write reuse the same UDP state.
-  const IPAddress to = dns_.remoteIP();
-  const uint16_t toPort = dns_.remotePort();
-  uint8_t reply[captive_dns::kMaxPacket];
-  const size_t replyLen = captive_dns::buildReply(query, n > 0 ? static_cast<size_t>(n) : 0,
-                                                  cfg::kApIp, cfg::kDnsTtlS, reply, sizeof(reply));
-  if (replyLen == 0) return;
-  dns_.beginPacket(to, toPort);
-  dns_.write(reply, replyLen);
-  dns_.endPacket();
 }
 
 void Portal::start() {
@@ -737,7 +720,7 @@ void Portal::start() {
     session_.close();
     return;
   }
-  dns_.begin(cfg::kDnsPort);
+  dns_.start(cfg::kDnsPort, "*", ip);
   server_.begin();
   running_ = true;
   // A pending exit or reboot belongs to the previous session and must not close this one.
