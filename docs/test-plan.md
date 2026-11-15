@@ -313,6 +313,8 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | B5-03 | Truncated image (cut at about 50%) | refused. Old firmware still runs. |
 | B5-04 | Power cut during upload | old firmware boots. |
 | B5-05 | Failed health check | rolls back on reset. |
+| B5-06 | Image that skips the mark-valid call (test image) | rolls back on reset (design 16.8). |
+| B5-07 | Cooler state before, during and after an update, bench load | cooler state correct at each stage; OFF on reboot, then normal control (design 16.3 step 4, 16.8). |
 
 ---
 

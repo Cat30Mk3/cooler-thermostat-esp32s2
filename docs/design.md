@@ -538,6 +538,7 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 | Energy | 3 | today, yesterday, continuous: actual vs no-control, difference, resets with confirmation |
 | Graph | 4 | section 9.5 |
 | Log download | 4 | CSV |
+| Maintenance | 5 | version, active slot and last update result (verified or rolled back); file picker, size and target slot, 12 V pre-check; Update with confirmation, progress and result; Menu and Exit (16.3, D-129). Linked from Menu |
 | Factory reset | 2 | reached from the System page; a warning page, then a second cautionary confirm, then reset, all settings (8.3, 11.5) |
 
 Pages are generated from fixed buffers. The portal does not build large Strings.
@@ -715,7 +716,7 @@ Sources: ESP32-S2 Series Datasheet v1.9 (Espressif) and IRLZ44N HEXFET datasheet
 | 12 | LM2596 load | Measured | 5 V rail reads 5.008 V with the cooler running (user). The 3 A buck feeds the ESP32, sensors and LEDs, not the TEC. | None. |
 | 13 | Flash wear and power loss (9.4) | Estimate | Batches are 120 bytes every 10 min, about 17 KB/day. Under 35 KB/day with overhead (earlier estimate). Flash endurance not checked against the flash datasheet. | Check endurance of the in-package flash (Phase 4). |
 | 14 | Watchdog API | Open | Watchdog calls differ across Arduino-ESP32 versions. Pinned version is 2.0.x (D-01). | Confirm in Phase 1. |
-| 15 | OTA rollback and partitions (16) | Open | Rollback support in the Arduino-ESP32 2.0.x build not confirmed. Changing the partition table later needs a USB erase, which wipes NVS and the log. | Confirm and fix the partition table in Phase 1. |
+| 15 | OTA rollback and partitions (16) | Closed | Rollback enabled in the Arduino-ESP32 2.0.x SDK config (`CONFIG_APP_ROLLBACK_ENABLE`, `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). `partitions.csv` already matches 16.2. | Resolved in Phase 5 planning (D-129). |
 | 16 | Failure to cool (Q7), no stuck-sensor detector (5) | Accepted | Design choices: alarm only, no stuck-sensor detector. | None. |
 | 17 | Web-editable hard limits (Stage 2) | Open (design) | Loosening `lowHard` removes the freeze protection, and tightening it can stop the cooler from running. The web can set any value in the fixed range (lowHard 0–5 °C, highHard 3–10 °C). Validation (8.1) keeps `minSet ≥ lowHard + 1` and `maxSet ≤ highHard − 1`. | Apply rejects any out-of-range or rule-breaking value, and changes nothing. Reject non-numeric input (NaN, empty, extra text). Test each boundary in native tests (test-plan B3). |
 | 18 | Temperature offset masks the low hard limit | Decided (user, 2026-10-30): option (b) | With `tempOffset = +3.0 °C`, the corrected reading is 3 °C above the real temperature. The low hard limit (`lowHard`) then trips about 3 °C later than the real temperature would require. A cooler set near 0 °C can drop to freezing before the alarm and forced OFF. A negative offset errs on the safe side. | Keep ±3.0 °C. The low hard limit check also uses the raw reading, so the cooler is forced OFF when either reading is below `lowHard`. The raw value is used only for this check and is not stored or logged (8.2). Native test: each case of corrected/raw below/above `lowHard`. |
@@ -786,11 +787,11 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 
 1. The user presses the AP button, logs in with the PIN, and opens the Maintenance page. OTA upload is only accepted while the AP is open and logged in (A20). There is no unauthenticated update endpoint.
 2. The user chooses the `.bin` file. The page shows the current version, the file size and the target slot, and asks for confirmation.
-3. Pre-checks, before any write (proposed):
+3. Pre-checks, before any write (decided, D-129):
    - 12 V reading valid and at or above the LVC restore value (12.5 V), so the update does not run on a weak supply.
    - File size fits the slot.
    - The image header is for ESP32-S2 with a valid magic byte. The `Update` library checks this and the image checksum.
-4. The image is written to the inactive slot. The running firmware keeps controlling the cooler during the write (proposed). The write takes under a minute, which is short against the enclosure's thermal time constant.
+4. The image is written to the inactive slot. The running firmware keeps controlling the cooler during the write (decided, D-129). The write takes under a minute, which is short against the enclosure's thermal time constant.
 5. The image is verified and the boot selector is switched to the new slot. The device reboots. On reboot the cooler starts OFF (section 1) and then follows the normal startup.
 6. The new firmware starts in the "pending verify" state. It must report healthy within 60 s: sensor read, scheduler running, web server up. Then it marks itself valid. If it does not, the bootloader rolls back to the previous slot on the next reset. Rollback needs the bootloader rollback option, which is to be confirmed in the build (section 15, item 10).
 7. The status page shows the version, the active slot, and "verified" or "rolled back".
