@@ -199,6 +199,14 @@ int32_t scaled(float v, float scale, int32_t lo, int32_t hi) {
 void runLog(uint32_t nowMs) {
   (void)nowMs;
   if (!g_live.clockValid) return;
+  // Day boundaries follow the local zone. Re-sync the log only when the configured zone changes.
+  static bool zoneSynced = false;
+  static decltype(g_live.settings.tzIndex) syncedTz{};
+  if (!zoneSynced || g_live.settings.tzIndex != syncedTz) {
+    g_minuteLog.setZone(tzone::load(g_live.settings.tzIndex));
+    syncedTz = g_live.settings.tzIndex;
+    zoneSynced = true;
+  }
   logrec::Reading r{};
   r.tempCentiC = static_cast<int16_t>(scaled(g_live.tempC, 100.0f, -32768, 32767));
   r.milliVolts = static_cast<uint16_t>(scaled(g_live.volts, 1000.0f, 0, 65535));
