@@ -531,7 +531,7 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 |---|---|---|
 | Login | 2 | PIN entry |
 | Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); Menu button only |
-| Menu | 2 | links to the settings pages and System; Save & Exit and Cancel & Exit (11.4). No plain Exit on Menu (11.4). Built so new entries can be added later |
+| Menu | 2 | links to the settings pages, Energy, Trend, System and Maintenance; Save & Exit and Cancel & Exit are disabled unless there are pending changes, otherwise plain Exit is enabled (11.4). Built so new entries can be added later |
 | System | 2 | health line (`GAP=`, RAM since boot); lvcCut, lvcRestore and AP timeout (minutes, default 60); Apply, Reboot (with confirmation), Factory Reset and Menu buttons |
 | Temperature settings | 2 | min and max setpoints, mode, manual ON/OFF, temperature offset, hard limits, LVC cut-off and restore; Apply and Menu buttons (11.4, 11.5) |
 | Clock settings | 2 | time zone, date and time; Sync from this device, Set Clock and Menu buttons (11.5) |
@@ -558,7 +558,7 @@ Layout decided (2026-10-29) and approved by the user for the main page (2026-11-
 
 - Settings pages (Temperature, System) have an **Apply** button and a **Menu** button. Apply validates the values and changes the running controller only. Nothing is written to NVS. Menu returns to the Menu page and neither applies nor discards. The page says "applied, use Save & Exit to keep them". The Clock page has no Apply; its Sync and Set Clock buttons write the DS3231 and save the zone at once (11.5, D-96).
 - The running settings are compared with the NVS copy. A counter of changed settings drives the "unsaved changes" message. Stage 1 has no settings, so the count is 0.
-- **Save & Exit** and **Cancel & Exit** appear on Menu. Plain **Exit** is not used on Main or System (corrected 2026-11-15; D-77 originally placed it there); Menu has no plain Exit (user, 2026-10-30). Confirm pages have a **Back** button (not Cancel) that returns to the page of origin. Login Cancel stays a plain close with no save.
+- **Save & Exit** and **Cancel & Exit** appear on Menu. They are disabled unless there are pending changes; otherwise plain **Exit** is enabled on Menu (user, 2026-11-15, D-131). Plain **Exit** is not used on Main or System (corrected 2026-11-15; D-77 originally placed it there). Confirm pages have a **Back** button (not Cancel) that returns to the page of origin. Login Cancel stays a plain close with no save.
 - Save & Exit and Cancel & Exit both open the shared confirm page (the D-77 confirm page, styled as in D-78). The reason is passed to it as a query parameter, `reason=save` or `reason=cancel`.
   - Save & Exit confirm: "Save N changes and exit?" with the count N, then Confirm and Cancel.
   - Cancel & Exit confirm: "Discard N unsaved changes and exit?" with the count N, then Confirm and Cancel.
