@@ -9,9 +9,9 @@ namespace cfg {
 
 // ---- Firmware identity ------------------------------------------------------
 #ifdef TEST_BUILD
-constexpr const char* kFwVersion = "0.2.0-TEST";
+constexpr const char* kFwVersion = "0.4.0-TEST";
 #else
-constexpr const char* kFwVersion = "0.2.0";
+constexpr const char* kFwVersion = "0.4.0";
 #endif
 constexpr const char* kProjectName = "Cooler Thermostat";
 // Set to the GitHub repository URL once it is published. Empty shows "not set" on the About page.

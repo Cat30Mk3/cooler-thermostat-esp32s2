@@ -2,7 +2,7 @@
 
 Source: `requirements-input.md` (the user's original input). This file records interview answers, conflicts resolved, and assumptions. Each assumption has a one-line rationale.
 
-Status: interview batches 1 and 2 answered. Phase 4 scope decided and revised 2026-11-12 (section 5, D-103 to D-106). Design batch 3 (Q1–Q8) answered. OTA added as required Phase 5 (A26). Design in `docs/design.md`. Phases 1–3 firmware is committed (v0.2.0); Phase 4 is not yet coded.
+Status: interview batches 1 and 2 answered. Phase 4 scope decided and revised 2026-11-12 (section 5, D-103 to D-106). Design batch 3 (Q1–Q8) answered. OTA added as required Phase 5 (A26). Design in `docs/design.md`. Phases 1–4 firmware is committed (v0.4.0, tagged; v0.3.0 was skipped to align versions with phases). Phase 4 bench tests are partly done; remaining tests are listed in `docs/test-plan.md`. OTA (Phase 5) is next.
 
 ## 1. Interview answers (batch 1)
 
