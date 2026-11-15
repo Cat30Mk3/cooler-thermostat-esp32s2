@@ -76,8 +76,6 @@ void emitPoint(const logrec::DisplayPoint& p, uint8_t ch1, uint8_t ch2, bool fir
     }
 }
 
-logrec::Record g_summaryRecords[kSummaryRecordsMax];
-
 }  // namespace
 
 void streamCsv(const minute_log::Log& log, const tzone::Parsed& zone, SinkFn sink, void* ctx) {
@@ -106,54 +104,37 @@ void writeTrendJson(const minute_log::Log& log, const tzone::Parsed& zone, uint3
         sink(ctx, head, static_cast<size_t>(n));
     }
 
-    logrec::Decimator dec;
-    logrec::decimatorReset(dec);
-    RecordStream records(log);
-    logrec::Record r;
-    logrec::DisplayPoint p;
+    // Closed points from the RAM ring, then the open bucket. Points are in ascending epoch order.
+    const logrec::DisplayRing& ring = log.trend();
     bool first = true;
-    while (records.next(r)) {
-        if (r.epoch < fromEpoch) {
-            continue;
-        }
-        if (r.epoch >= toEpoch) {
+    for (size_t i = ring.firstAtOrAfter(fromEpoch); i < ring.size(); i++) {
+        const logrec::DisplayPoint& p = ring.at(i);
+        if (p.epoch >= toEpoch) {
             break;
         }
-        if (logrec::decimatorPush(dec, r, p)) {
-            emitPoint(p, ch1, ch2, first, sink, ctx);
-            first = false;
-        }
-    }
-    if (logrec::decimatorFinish(dec, p)) {
         emitPoint(p, ch1, ch2, first, sink, ctx);
+        first = false;
+    }
+    logrec::DisplayPoint open{};
+    if (log.trendOpenPoint(open) && open.epoch >= fromEpoch && open.epoch < toEpoch) {
+        emitPoint(open, ch1, ch2, first, sink, ctx);
     }
     sink(ctx, "]}", 2);
 }
 
-bool daySummary(const minute_log::Log& log, const tzone::Parsed& zone, int64_t dayIndex,
-                logrec::Summary& out) {
-    uint32_t from = 0;
-    uint32_t to = 0;
-    logrec::localDayBounds(dayIndex, zone, from, to);
-    const uint32_t leadFrom = from >= logrec::kMinuteSeconds ? from - logrec::kMinuteSeconds : 0;
-
-    size_t count = 0;
-    RecordStream records(log);
-    logrec::Record r;
-    while (records.next(r)) {
-        if (r.epoch < leadFrom) {
-            continue;
-        }
-        if (r.epoch >= to) {
-            break;
-        }
-        if (count == kSummaryRecordsMax) {
-            return false;
-        }
-        g_summaryRecords[count++] = r;
+bool daySummary(const minute_log::Log& log, int64_t dayIndex, logrec::Summary& out) {
+    if (!log.dayReady()) {
+        return false;
     }
-    out = logrec::summarize(g_summaryRecords, count, from, to);
-    return true;
+    if (dayIndex == log.todayIndex()) {
+        out = logrec::dayResult(log.today());
+        return true;
+    }
+    if (dayIndex == log.todayIndex() - 1) {
+        out = logrec::dayResult(log.yesterday());
+        return true;
+    }
+    return false;
 }
 
 }  // namespace log_export

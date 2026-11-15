@@ -1,7 +1,7 @@
 #pragma once
 // Readers over the minute log for the web portal: CSV download, trend data and the
 // Today/Yesterday summary (design 9.5, 11.7). Output goes through a sink callback so the
-// portal can send it in chunks. Calls run from loop(), so the summary buffer is shared safely.
+// portal can send it in chunks. Trend and summary read RAM only; the CSV reads flash.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -14,9 +14,6 @@ namespace log_export {
 // Receives output in order. `data` is valid only for the duration of the call.
 typedef void (*SinkFn)(void* ctx, const char* data, size_t n);
 
-// Records needed for one local day: its minutes plus the minute before it (D-117).
-constexpr size_t kSummaryRecordsMax = 1502;
-
 // Writes the whole minute log as CSV: the header, then one line per stored record.
 void streamCsv(const minute_log::Log& log, const tzone::Parsed& zone, SinkFn sink, void* ctx);
 
@@ -27,9 +24,9 @@ void writeTrendJson(const minute_log::Log& log, const tzone::Parsed& zone, uint3
                     uint32_t fromEpoch, uint32_t toEpoch, uint8_t ch1, uint8_t ch2,
                     SinkFn sink, void* ctx);
 
-// Summary of the local day `dayIndex` (from tzone::localDayIndex). Days after now hold no
-// records, so today's figures are "so far". Returns false if the day does not fit the buffer.
-bool daySummary(const minute_log::Log& log, const tzone::Parsed& zone, int64_t dayIndex,
-                logrec::Summary& out);
+// Summary of today or yesterday (dayIndex from tzone::localDayIndex), read from the running
+// day accumulators. Today's figures are "so far". Returns false for any other day or while the
+// day state is not ready.
+bool daySummary(const minute_log::Log& log, int64_t dayIndex, logrec::Summary& out);
 
 }  // namespace log_export

@@ -1206,26 +1206,10 @@ void sendChunk(void* ctx, const char* data, size_t n) {
   static_cast<WebServer*>(ctx)->sendContent(data, n);
 }
 
-// CSV download pass 1 counts bytes so the response can carry an exact Content-Length.
-void countBytes(void* ctx, const char*, size_t n) {
-  *static_cast<size_t*>(ctx) += n;
-}
-
-// CSV download pass 2 sends at most the counted length. Padding covers rows added between passes.
-struct CappedSend {
-  WebServer* server;
-  size_t expected;
-  size_t sent;
-};
-
-void sendCapped(void* ctx, const char* data, size_t n) {
-  CappedSend* c = static_cast<CappedSend*>(ctx);
-  const size_t room = c->expected - c->sent;
-  const size_t take = n < room ? n : room;
-  if (take > 0) {
-    c->server->sendContent(data, take);
-    c->sent += take;
-  }
+// CSV rows are read from flash one at a time, so the watchdog is fed on every chunk sent.
+void sendCsvChunk(void* ctx, const char* data, size_t n) {
+  static_cast<WebServer*>(ctx)->sendContent(data, n);
+  board_io::feedWatchdog();
 }
 
 // One summary cell. A day with no minutes yet shows "--". Field 0 on time, 1 cycles, 2 min, 3 max.
@@ -1248,7 +1232,7 @@ bool buildTrendSummary(const app::Live& live, const minute_log::Log& log, char* 
   const int64_t today = tzone::localDayIndex(static_cast<int64_t>(live.clockNow.unixtime()), zone);
   logrec::Summary cur{};
   logrec::Summary prev{};
-  if (!log_export::daySummary(log, zone, today, cur) || !log_export::daySummary(log, zone, today - 1, prev)) {
+  if (!log_export::daySummary(log, today, cur) || !log_export::daySummary(log, today - 1, prev)) {
     return false;
   }
   char cells[4][2][24];
@@ -1276,7 +1260,6 @@ void Portal::flushLog() {
 }
 
 void Portal::trendPage() {
-  flushLog();
   const bool ok = live_.clockValid;
   const char* notice = ok ? "" : "<div class='msg'>Clock not set. Set the clock to see the trend.</div>";
   if (!ok) {
@@ -1311,7 +1294,6 @@ void Portal::trendData() {
   const uint32_t endS = (toS == 0 || toS > nowS) ? nowS : static_cast<uint32_t>(toS);
   const uint32_t startS = endS > spanS ? endS - static_cast<uint32_t>(spanS) : 0u;
   const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
-  flushLog();
   server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server_.send(200, "application/json", "");
   log_export::writeTrendJson(log_, zone, nowS, startS, endS, static_cast<uint8_t>(ch1),
@@ -1325,16 +1307,9 @@ void Portal::logCsv() {
   const tzone::Parsed zone = tzone::load(live_.settings.tzIndex);
   server_.sendHeader("Content-Disposition", "attachment; filename=\"cooler-log.csv\"");
   server_.sendHeader("Connection", "close");
-  size_t total = 0;
-  log_export::streamCsv(log_, zone, countBytes, &total);
-  server_.setContentLength(total);
+  server_.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server_.send(200, "text/csv", "");
-  CappedSend out{&server_, total, 0};
-  log_export::streamCsv(log_, zone, sendCapped, &out);
-  while (out.sent < total) {
-    static const char kPad[] = "\n";
-    sendCapped(&out, kPad, 1);
-  }
+  log_export::streamCsv(log_, zone, sendCsvChunk, &server_);
 }
 
 // Typed RESET confirmation for one period, the same pattern as factory reset (design 11.2).
