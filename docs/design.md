@@ -523,6 +523,7 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 - When the last connected client leaves (for example, the phone locks or switches to home Wi-Fi), the AP closes and the LED goes off. Login is cleared (D-98). A client that joins again must press the AP button, then log in.
 - Login: the matrix clock shows a random 4-digit PIN on its LED display. This device has no display, so a random PIN could not be shown. **(pending Q2)** Proposed: a fixed PIN and a WPA2 AP passphrase, both stored in the git-ignored `secrets.h`. The committed `secrets_template.h` has dummy values. Decided (Q2): WPA2 plus fixed PIN.
 - Session expiry closes the AP, as in the reference project.
+- Known limitation (D-128): Windows 11 with a wired connection that has internet opens its own msn.com page instead of the portal. Unplug Ethernet, or open `http://192.168.4.1`. Phones are unaffected.
 
 ### 11.2 Pages
 
