@@ -44,24 +44,5 @@ Reject checkImage(float batteryV, const uint8_t* head, size_t headLen, size_t im
   return Reject::kNoAppDesc;
 }
 
-void HealthGate::begin(bool pendingVerify, uint32_t nowMs) {
-  pending_ = pendingVerify;
-  timeoutReported_ = false;
-  startMs_ = nowMs;
-}
-
-HealthGate::Action HealthGate::tick(uint32_t nowMs, bool sensorOk, bool schedulerOk) {
-  if (!pending_) return Action::kNone;
-  if (sensorOk && schedulerOk) {
-    pending_ = false;
-    return Action::kMarkValid;
-  }
-  // Unsigned subtraction keeps the elapsed time correct across millis() wrap.
-  if (!timeoutReported_ && static_cast<uint32_t>(nowMs - startMs_) >= cfg::kOtaHealthTimeoutMs) {
-    timeoutReported_ = true;
-    return Action::kTimedOut;
-  }
-  return Action::kNone;
-}
-
 }  // namespace ota_check
+

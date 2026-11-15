@@ -20,7 +20,6 @@
 #include "hw/serial_cli.h"
 #include "hw/temp_sensor.h"
 #include "hw/web_portal.h"
-#include "ota_check.h"
 #include "scheduler.h"
 #include "settings.h"
 #include "timezone.h"
@@ -47,8 +46,6 @@ scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
 scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
 wdt_latch::Latch g_wdtLatch;
 wdt_latch::GapMonitor g_feedGap;
-ota_check::HealthGate g_otaGate;
-bool g_controlRan = false;
 #ifdef TEST_BUILD
 // Heartbeat LED is TEST-build only (D-74).
 scheduler::PeriodicTask g_heartbeatTask(cfg::kHeartbeatPeriodMs, 0);
@@ -103,22 +100,7 @@ void serviceSensor(uint32_t nowMs) {
   g_live.sensorFault = g_sensor.faulted();
 }
 
-// Post-update health gate (D-134). Runs after a pending OTA image has been marked, not on every pass.
-void serviceOtaGate(uint32_t nowMs) {
-  const ota_check::HealthGate::Action act = g_otaGate.tick(nowMs, g_live.haveGoodTemp, g_controlRan);
-  if (act == ota_check::HealthGate::Action::kMarkValid) {
-    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-      Serial.println("OTA image confirmed: sensor and control healthy");
-    } else {
-      Serial.println("WARNING: could not confirm OTA image; it may roll back on the next reset");
-    }
-  } else if (act == ota_check::HealthGate::Action::kTimedOut) {
-    Serial.println("WARNING: OTA image not confirmed within timeout; still on new image, no automatic rollback");
-  }
-}
-
 void runControl(uint32_t nowMs) {
-  g_controlRan = true;
   if (!g_live.bootDone && g_live.settingsLoaded && g_live.clockChecked &&
       (g_live.haveGoodTemp || g_live.sensorFault)) {
     g_live.bootDone = true;
@@ -317,13 +299,18 @@ void setup() {
   g_sensor.begin();
   board_io::attachApButton();
 
-  // D-134: an image installed by OTA stays pending until the sensor and control loop are healthy.
+  // D-135: an OTA image is marked valid once setup() completes. A build that cannot reach this
+  // point resets, and the bootloader rolls it back. Sensor faults are left to the alarms.
   const esp_partition_t* running = esp_ota_get_running_partition();
   esp_ota_img_states_t otaState = ESP_OTA_IMG_UNDEFINED;
-  const bool otaPending = running != nullptr && esp_ota_get_state_partition(running, &otaState) == ESP_OK &&
-                          otaState == ESP_OTA_IMG_PENDING_VERIFY;
-  g_otaGate.begin(otaPending, millis());
-  if (otaPending) Serial.println("OTA image pending confirmation (sensor and control must run)");
+  if (running != nullptr && esp_ota_get_state_partition(running, &otaState) == ESP_OK &&
+      otaState == ESP_OTA_IMG_PENDING_VERIFY) {
+    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
+      Serial.println("OTA image confirmed: setup completed");
+    } else {
+      Serial.println("WARNING: could not confirm OTA image; it may roll back on the next reset");
+    }
+  }
 
   Serial.println("Type help for commands.");
 }
@@ -356,7 +343,6 @@ void loop() {
   if (g_adcTask.due(now)) updateAnalog();
   if (g_clockTask.due(now)) updateClock();
   if (g_controlTask.due(now)) runControl(now);
-  if (g_otaGate.pending()) serviceOtaGate(now);
   if (g_energyTask.due(now)) runEnergy(now);
   if (g_logTask.due(now)) runLog(now);
   if (g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));

@@ -682,7 +682,7 @@ Decisions already taken and not asked again: hysteresis band and defaults (D-03,
 | 2 | AP, PIN, main, temperature, clock and factory-reset pages, exit and reboot | Phone reaches the portal. Settings change and persist. AP timeout behaviour matches 11.1. Main page shows "No Alarm" when clear, and lists each active alarm in LED priority order (11.3). Forcing an alarm (for example, unplugging the sensor) shows it on the page within 2 s and on the LED |
 | 3 | Energy and energy page, resets | Native tests on integration and day boundaries. Bench: totals against meter |
 | 4 | Minute log, graphs, summary, CSV | 24 h soak. Record count and CRCs correct. Power cut mid-batch keeps earlier batches |
-| 5 | OTA firmware update over the AP, with rollback (section 16) | Good image updates and keeps settings, energy and log. Wrong or truncated image rejected. Power cut during upload boots the old firmware. Unconfirmed image stays pending (warning) until sensor and control are healthy; reset before confirmation rolls back (D-134) |
+| 5 | OTA firmware update over the AP, with rollback (section 16) | Good image updates and keeps settings, energy and log. Wrong or truncated image rejected. Power cut during upload boots the old firmware. Image is marked valid at the end of `setup()`; a reset before that rolls back. Sensor faults are left to alarms and manual rollback (D-135) |
 
 Acceptance criterion from requirements section 15 (hold 4.0 ± 1.0 °C for 24 h at 25 °C ambient with 10 door openings) is run after Phase 2, when the cooler is in its enclosure.
 
@@ -793,8 +793,8 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
    - The image header is for ESP32-S2 with a valid magic byte. The `Update` library checks this and the image checksum.
 4. The image is written to the inactive slot. The cooler is held OFF during the write (decided, D-132, which replaces the keep-controlling choice in D-129). The OFF state is the safe default, and the write takes under a minute against the enclosure's thermal time constant. The upload callback feeds the watchdog on every chunk.
 5. The image is verified and the boot selector is switched to the new slot. The device reboots. On reboot the cooler starts OFF (section 1) and then follows the normal startup.
-6. The new firmware starts in the "pending verify" state. It marks itself valid once a valid sensor reading and a control pass have occurred since boot (D-134). The web portal is not part of the gate, because connecting to the AP is manual. If the timeout passes first, a warning is logged, the firmware stays on the new image, and no automatic rollback occurs. The image is marked valid as soon as the health checks pass later. If the device resets before that, the bootloader rolls back to the previous slot on the next reset. Rollback needs the bootloader rollback option, which is to be confirmed in the build (section 15, item 10).
-7. The status page shows the version, the active slot, and "verified" or "pending verification".
+6. The new firmware starts in the "pending verify" state. `setup()` marks the image valid once it completes (D-135). There is no sensor or control health gate and no timed rollback (D-134 is superseded). Automatic rollback therefore covers only a build that cannot finish `setup()`: a crash, a boot loop, or a watchdog reset during boot. Rollback needs the bootloader rollback option, which is enabled in the build (section 15, item 10).
+7. The Maintenance page shows the version and the active slot. A "pending verification" or "verified" line is not implemented yet and is an open question. Because the image is marked valid at the end of `setup()`, a pending state is not visible in normal use.
 
 ### 16.4 Failure cases
 
@@ -802,8 +802,9 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 |---|---|
 | Upload interrupted, or power lost during upload | Inactive slot is incomplete. Active firmware unchanged. Retry. |
 | Wrong-chip, truncated or corrupt image | Rejected at verify. Active firmware unchanged. |
-| New firmware boots but sensor or control does not become healthy | Warning logged. Stays on the new image and stays pending. Manual rollback is the second part of this phase. A reset before the image is marked valid rolls back. |
-| Power lost after reboot, before the image is marked valid | Rolls back on the next reset. |
+| New firmware runs but a DS18B20 read fails later | Existing sensor alarm reports it. The device stays on the new image. The user decides; a sensor fault can come from wiring, not firmware. Manual rollback (second part of this phase) is the recovery. |
+| New firmware cannot finish `setup()` (crash, boot loop, watchdog during boot) | Not marked valid, so the bootloader rolls back to the previous slot on the next reset. |
+| Power lost after reboot, before `setup()` completes | Rolls back on the next reset. |
 | Brownout during reboot | Cooler is OFF on reset (section 1). Normal startup follows. |
 
 ### 16.5 Security
@@ -824,7 +825,7 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 - A good image updates the device. The version changes. Settings, energy totals and the minute log are intact.
 - A wrong-chip or truncated image is rejected. The old firmware still runs.
 - Power is removed during upload. The old firmware boots.
-- A test image that is never marked valid (sensor or control never healthy) rolls back on reset.
+- A test image that does not reach the mark-valid call in `setup()` rolls back on reset.
 - Cooler state is correct before, during and after an update, with a load on the bench.
 - The update takes under 2 minutes on the bench (measured).
 

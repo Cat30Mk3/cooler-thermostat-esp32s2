@@ -312,8 +312,8 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | B5-02 | Wrong image | refused. Old firmware still runs. |
 | B5-03 | Truncated image (cut at about 50%) | refused. Old firmware still runs. |
 | B5-04 | Power cut during upload | old firmware boots. |
-| B5-05 | Sensor or control not healthy after update (for example, sensor unplugged) | warning logged, stays on new image and pending. Reset before mark-valid rolls back (D-134). |
-| B5-06 | Image that skips the mark-valid call (test image) | rolls back on reset (design 16.8). |
+| B5-05 | Sensor unplugged after a good update (new image running normally) | Existing sensor alarm shows. Device stays on new image (no automatic rollback). Manual rollback is the recovery (D-135). |
+| B5-06 | Image that fails before the mark-valid call in `setup()` (test build that aborts setup) | rolls back on reset (design 16.8, D-135). |
 | B5-07 | Cooler state before, during and after an update, bench load | cooler state correct at each stage; OFF on reboot, then normal control (design 16.3 step 4, 16.8). |
 
 ---
