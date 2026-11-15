@@ -791,7 +791,7 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
    - 12 V reading valid and at or above the LVC restore value (12.5 V), so the update does not run on a weak supply.
    - File size fits the slot.
    - The image header is for ESP32-S2 with a valid magic byte. The `Update` library checks this and the image checksum.
-4. The image is written to the inactive slot. The running firmware keeps controlling the cooler during the write (decided, D-129). The write takes under a minute, which is short against the enclosure's thermal time constant.
+4. The image is written to the inactive slot. The cooler is held OFF during the write (decided, D-132, which replaces the keep-controlling choice in D-129). The OFF state is the safe default, and the write takes under a minute against the enclosure's thermal time constant. The upload callback feeds the watchdog on every chunk.
 5. The image is verified and the boot selector is switched to the new slot. The device reboots. On reboot the cooler starts OFF (section 1) and then follows the normal startup.
 6. The new firmware starts in the "pending verify" state. It must report healthy within 60 s: sensor read, scheduler running, web server up. Then it marks itself valid. If it does not, the bootloader rolls back to the previous slot on the next reset. Rollback needs the bootloader rollback option, which is to be confirmed in the build (section 15, item 10).
 7. The status page shows the version, the active slot, and "verified" or "rolled back".
@@ -845,9 +845,9 @@ Entry: Menu > Maintenance (AP open and logged in). The page shows the firmware v
    
    A failure returns to Maintenance with a red message, for example "Not an ESP32-S2 firmware file. Nothing was sent." The file is not sent.
 3. **File chosen.** The page shows the file name, size and target slot ("will install to app1") and the 12 V reading. Buttons: **Update** and **Cancel**. Cancel clears the file and returns to Maintenance. Update is disabled while 12 V is below 12.5 V.
-4. **Confirm.** Update opens the confirm page: "Install version X to appN? The cooler keeps running during the install. The device reboots when it is done." Buttons: **Install** and **Back**. Back returns to Maintenance with the file still chosen.
+4. **Confirm.** Update opens the confirm page: "Install version X to appN? The cooler is switched off during the install. The device reboots when it is done." Buttons: **Install** and **Back**. Back returns to Maintenance with the file still chosen.
 5. **Install, device checks.** The device repeats the 12 V check and the header and size checks at upload start, before any flash write. A failure returns to Maintenance with the reason, for example "Battery 12.1 V. Updates need 12.5 V or more. Nothing was changed." No progress is shown.
-6. **Upload.** Progress shows percentage and bytes sent. Cancel is not offered during the upload. Closing the browser or losing the AP connection aborts the write. The partial image is discarded, the running firmware is unchanged and the cooler keeps controlling.
+6. **Upload.** Progress shows percentage and bytes sent. Cancel is not offered during the upload. Closing the browser or losing the AP connection aborts the write. The partial image is discarded, the running firmware is unchanged, and the cooler is switched back on under normal control.
 7. **Success.** "Installed version X to appN. The device is rebooting. Reconnect in about 30 seconds." The device reboots. The cooler starts OFF and follows normal startup (16.3 step 5).
 8. **After reboot.** Maintenance shows "Installed, verifying", then "Verified" or "Rolled back" (16.3 steps 6 and 7).
 9. **Upload failure** (device rejects, or the transfer breaks). "Upload failed: [reason]. Nothing was changed." Maintenance is shown again.
