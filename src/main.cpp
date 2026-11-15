@@ -17,6 +17,7 @@
 #include "hw/clock_rtc.h"
 #include "hw/minute_log.h"
 #include "hw/nvs_store.h"
+#include "hw/ota_portal.h"
 #include "hw/serial_cli.h"
 #include "hw/temp_sensor.h"
 #include "hw/web_portal.h"
@@ -231,6 +232,7 @@ void setup() {
   Serial.println();
   Serial.printf("Cooler controller %s\n", cfg::kFwVersion);
   Serial.printf("Reset reason: %s\n", board_io::resetReasonText());
+  ota_portal::noteBootAfterUpdate();
 
   g_live.settings = settings::defaults();
   g_live.settingsLoaded = g_store.begin();

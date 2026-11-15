@@ -148,6 +148,7 @@ constexpr uint32_t kOtaAppDescMagic = 0xABCD5432u;  // esp_app_desc_t magic word
 constexpr size_t kOtaAppDescVersionOffset = 16;   // version field offset inside esp_app_desc_t
 constexpr size_t kOtaAppDescVersionLen = 32;
 constexpr size_t kOtaAppDescBytes = kOtaAppDescVersionOffset + kOtaAppDescVersionLen;
+constexpr uint32_t kOtaRebootDelayMs = 5000;      // reboot after a successful Update; time to read the success message
 
 // ---- Web access point (design section 11, Phase 2) --------------------------
 constexpr const char* kApSsid = "CoolerThermostat-AP";

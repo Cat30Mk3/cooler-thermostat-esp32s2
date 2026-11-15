@@ -1,6 +1,10 @@
 #include "ota_portal.h"
 
+#include <Arduino.h>
 #include <Update.h>
+#include <esp_attr.h>
+#include <esp_ota_ops.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -11,9 +15,16 @@ namespace ota_portal {
 
 namespace {
 
-// %u is the update slot size in bytes, from config.h.
-constexpr char kMaintenanceTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Maintenance</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}p{color:#555;font-size:.9em;}input[type=file]{width:100%%;box-sizing:border-box;margin:8px 0;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{border:1px solid #ccc;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;background:#f5f5f5;}.ok{background:#e8f5e9;border-color:#2e7d32;}.bad{background:#ffebee;border-color:#c62828;}</style></head><body><div class='c'><h1>Cooler Maintenance</h1><div class='bdy'>
+// Set on a successful Update; survives ESP.restart and watchdog resets, lost on power loss.
+constexpr uint32_t kUpdateBootMagic = 0x0A7AB007u;
+RTC_NOINIT_ATTR uint32_t g_rtcUpdateMagic;
+bool g_bootAfterUpdate = false;
+
+// %s version, build date, build time, running slot, update slot, %u slot bytes, boot note,
+// then the script values: %u slot bytes, battery text or null, minimum battery volts.
+constexpr char kMaintenanceTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Maintenance</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}p{color:#555;font-size:.9em;}input[type=file]{width:100%%;box-sizing:border-box;margin:8px 0;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.btn:disabled{opacity:.5;cursor:default;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{border:1px solid #ccc;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;background:#f5f5f5;}.ok{background:#e8f5e9;border-color:#2e7d32;}.bad{background:#ffebee;border-color:#c62828;}</style></head><body><div class='c'><h1>Cooler Maintenance</h1><div class='bdy'>
 <p>Firmware update. Choose the firmware file (.bin) first. Update is enabled only when the file passes the checks. Cancel clears the choice and stays on this page. Menu leaves without changes.</p>
+<div class='msg' id='info'>Version %s. Built %s %s.<br>Running slot: %s.<br>Update slot: %s (%u bytes).<br>Last boot: %s.<br>File size: <span id='sz'>none chosen</span>.</div>
 <form id='fm' method='POST' action='/ota/upload' enctype='multipart/form-data'>
 <input type='file' id='f' name='firmware' accept='.bin,application/octet-stream'>
 <div class='msg' id='m'>No file chosen.</div>
@@ -24,12 +35,23 @@ constexpr char kMaintenanceTemplate[] = R"HTML(<!doctype html><html><head><meta 
 </div></div>
 <script>
 var SLOT=%u;
+var BATT=%s;
+var MINV=%.1f;
 var f=document.getElementById('f'),m=document.getElementById('m'),u=document.getElementById('u'),fm=document.getElementById('fm');
 var ok=false;
 function show(t,good){m.textContent=t;m.className='msg '+(good?'ok':'bad');}
 function setOk(v,t){ok=v;u.disabled=!v;show(t,v);}
+var batOk=BATT!==null&&BATT>=MINV;
+if(!batOk){
+  f.disabled=true;
+  setOk(false,BATT===null?'12 V reading is not available. File pick and Update are disabled. Check the battery, then reload this page.':'12 V is '+BATT.toFixed(2)+' V, below the '+MINV.toFixed(1)+' V minimum. File pick and Update are disabled. Charge the battery, then reload this page.');
+}
+f.addEventListener('click',function(){
+  fetch('/ota/keepalive',{cache:'no-store'}).then(function(r){if(!r.ok)setOk(false,'Session ended. Reconnect to the AP and log in again.');}).catch(function(){});
+});
 f.addEventListener('change',async function(){
   var file=f.files[0];
+  document.getElementById('sz').textContent=file?file.size+' bytes':'none chosen';
   if(!file){setOk(false,'No file chosen.');return;}
   if(file.size<24){setOk(false,'File is too small to be a firmware image.');return;}
   if(file.size>SLOT){setOk(false,'File is larger than the update slot ('+SLOT+' bytes).');return;}
@@ -49,7 +71,7 @@ fm.addEventListener('submit',function(e){
 </body></html>)HTML";
 
 // Built once per request into static storage, not on the stack (the loop task stack is small).
-char g_maintenanceHtml[4096];
+char g_maintenanceHtml[6144];
 char g_resultHtml[768];
 
 Hooks g_hooks;
@@ -64,6 +86,7 @@ struct Session {
   size_t declared;
   size_t received;
   size_t headLen;
+  const char* target;
   char error[160];
   uint8_t head[cfg::kOtaImageHeadBytes];
 
@@ -76,6 +99,7 @@ struct Session {
     declared = 0;
     received = 0;
     headLen = 0;
+    target = "";
     error[0] = '\0';
   }
 };
@@ -108,7 +132,11 @@ void fail(const char* msg) {
     Update.abort();
     g_up.begun = false;
   }
-  if (!g_up.failed) snprintf(g_up.error, sizeof(g_up.error), "%s", msg);
+  if (!g_up.failed) {
+    snprintf(g_up.error, sizeof(g_up.error), "%s", msg);
+    Serial.printf("OTA: upload failed: %s (received %u of %u bytes)\n", msg, static_cast<unsigned>(g_up.received),
+                  static_cast<unsigned>(g_up.declared));
+  }
   g_up.failed = true;
 }
 
@@ -131,6 +159,8 @@ bool ensureBegun() {
     return false;
   }
   g_hooks.feedWatchdog();
+  const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
+  g_up.target = next ? next->label : "unknown";
   if (!Update.begin(g_up.declared)) {
     fail("Could not open the update partition. Nothing was written.");
     return false;
@@ -141,6 +171,8 @@ bool ensureBegun() {
 
 void startUpload(WebServer& server) {
   g_up.reset();
+  // Touch before the login check, so an upload that starts from a live page is not refused by inactivity.
+  g_hooks.touch();
   if (!g_hooks.loggedIn()) {
     fail("Session ended. Reconnect to the AP and log in again.");
     return;
@@ -159,6 +191,8 @@ void startUpload(WebServer& server) {
   }
   g_up.declared = static_cast<size_t>(declared);
   g_up.batteryV = g_hooks.batteryV();
+  Serial.printf("OTA: upload start, declared %u bytes, 12 V %.2f\n", static_cast<unsigned>(g_up.declared),
+                static_cast<double>(g_up.batteryV));
   if (!(g_up.batteryV >= cfg::kOtaMinBatteryV)) {
     fail(rejectText(ota_check::Reject::kBatteryLow));
   }
@@ -199,6 +233,9 @@ void finishUpload() {
     return;
   }
   g_up.installed = true;
+  g_rtcUpdateMagic = kUpdateBootMagic;
+  Serial.printf("OTA: installed %u bytes to %s, rebooting in %u ms\n", static_cast<unsigned>(g_up.received), g_up.target,
+                static_cast<unsigned>(cfg::kOtaRebootDelayMs));
 }
 
 void onUploadChunk(WebServer& server) {
@@ -235,16 +272,31 @@ void onUploadDone(WebServer& server) {
     return;
   }
   server.sendHeader("Connection", "close");
-  server.send(200, "text/html",
-              "<!doctype html><html><body style='font-family:sans-serif'><h2>Update installed</h2>"
-              "<p>The cooler reboots into the new firmware in a few seconds. Reconnect to the AP after the reboot.</p>"
-              "</body></html>");
-  g_hooks.scheduleReboot();
+  snprintf(g_resultHtml, sizeof(g_resultHtml),
+           "<!doctype html><html><body style='font-family:sans-serif'><h2>Update installed</h2>"
+           "<p>The cooler reboots into the new firmware in %u seconds. Reconnect to the AP after the reboot.</p>"
+           "</body></html>",
+           static_cast<unsigned>(cfg::kOtaRebootDelayMs / 1000));
+  server.send(200, "text/html", g_resultHtml);
+  g_hooks.scheduleReboot(cfg::kOtaRebootDelayMs);
 }
 
+const char* labelOf(const esp_partition_t* p) { return p ? p->label : "unknown"; }
+
 void sendMaintenance(WebServer& server) {
-  if (snprintf(g_maintenanceHtml, sizeof(g_maintenanceHtml), kMaintenanceTemplate,
-               static_cast<unsigned>(cfg::kOtaSlotBytes)) >= static_cast<int>(sizeof(g_maintenanceHtml))) {
+  const esp_app_desc_t* desc = esp_ota_get_app_description();
+  const float volts = g_hooks.batteryV();
+  char battJs[12];
+  if (isnan(volts)) {
+    snprintf(battJs, sizeof(battJs), "null");
+  } else {
+    snprintf(battJs, sizeof(battJs), "%.2f", static_cast<double>(volts));
+  }
+  const unsigned slot = static_cast<unsigned>(cfg::kOtaSlotBytes);
+  if (snprintf(g_maintenanceHtml, sizeof(g_maintenanceHtml), kMaintenanceTemplate, cfg::kFwVersion, desc->date,
+               desc->time, labelOf(esp_ota_get_running_partition()), labelOf(esp_ota_get_next_update_partition(nullptr)),
+               slot, g_bootAfterUpdate ? "after firmware update" : "not after an update", slot, battJs,
+               static_cast<double>(cfg::kOtaMinBatteryV)) >= static_cast<int>(sizeof(g_maintenanceHtml))) {
     server.send(500, "text/plain", "maintenance buffer too small");
     return;
   }
@@ -259,9 +311,26 @@ void attach(WebServer& server, const Hooks& hooks) {
   server.on("/maintenance", HTTP_GET, [&server] {
     if (g_hooks.gate()) sendMaintenance(server);
   });
+  // Sent when the file picker is clicked, so an idle Maintenance page does not expire before Update.
+  server.on("/ota/keepalive", HTTP_GET, [&server] {
+    g_hooks.touch();
+    if (g_hooks.loggedIn()) {
+      server.send(200, "text/plain", "ok");
+    } else {
+      server.send(403, "text/plain", "Session ended. Reconnect to the AP and log in again.");
+    }
+  });
   server.on(
       "/ota/upload", HTTP_POST, [&server] { onUploadDone(server); }, [&server] { onUploadChunk(server); });
 }
+
+void noteBootAfterUpdate() {
+  g_bootAfterUpdate = g_rtcUpdateMagic == kUpdateBootMagic;
+  g_rtcUpdateMagic = 0;
+  if (g_bootAfterUpdate) Serial.println("OTA: boot after firmware update");
+}
+
+bool bootAfterUpdate() { return g_bootAfterUpdate; }
 
 }  // namespace ota_portal
 

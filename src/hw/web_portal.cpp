@@ -567,14 +567,15 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
     return requireLogin();
   };
   ota.loggedIn = [this] { return session_.loggedIn(); };
+  ota.touch = [this] { onRequest(); };
   ota.batteryV = [this] {
     return live_.voltsValid ? live_.volts : std::numeric_limits<float>::quiet_NaN();
   };
   ota.coolerOff = [] { board_io::setCooler(false); };
   ota.feedWatchdog = [] { board_io::feedWatchdog(); };
-  ota.scheduleReboot = [this] {
+  ota.scheduleReboot = [this](uint32_t delayMs) {
     rebootPending_ = true;
-    rebootAtMs_ = nowMs_ + cfg::kRebootDelayMs;
+    rebootAtMs_ = nowMs_ + delayMs;
   };
   ota_portal::attach(server_, ota);
   server_.on("/temp", HTTP_GET, [this] {

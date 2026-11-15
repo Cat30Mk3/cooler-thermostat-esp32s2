@@ -818,7 +818,7 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 
 ### 16.7 Version
 
-- `FW_VERSION` in the Globals header, format major.minor.patch. It is shown on the status page, in the serial `status` output, and in the boot log.
+- `kFwVersion` in the Globals header (`cfg::kFwVersion`), format major.minor.patch. It is shown on the status page, in the serial `status` output, and in the boot log. The Maintenance page shows it with the build date and time from the app descriptor.
 
 ### 16.8 Phase 5 acceptance
 
@@ -849,7 +849,7 @@ Entry: Menu > Maintenance (AP open and logged in). The page shows the firmware v
 4. **Confirm.** Update opens the confirm page: "Install version X to appN? The cooler is switched off during the install. The device reboots when it is done." Buttons: **Install** and **Back**. Back returns to Maintenance with the file still chosen.
 5. **Install, device checks.** The device repeats the 12 V check and the header and size checks at upload start, before any flash write. A failure returns to Maintenance with the reason, for example "Battery 12.1 V. Updates need 12.5 V or more. Nothing was changed." No progress is shown.
 6. **Upload.** Progress shows percentage and bytes sent. Cancel is not offered during the upload. Closing the browser or losing the AP connection aborts the write. The partial image is discarded, the running firmware is unchanged, and the cooler is switched back on under normal control.
-7. **Success.** "Installed version X to appN. The device is rebooting. Reconnect in about 30 seconds." The device reboots. The cooler starts OFF and follows normal startup (16.3 step 5).
+7. **Success.** "Installed version X to appN. The cooler reboots into the new firmware in 5 seconds. Reconnect to the AP after the reboot." The device reboots after 5 s (`kOtaRebootDelayMs`, D-136). The cooler starts OFF and follows normal startup (16.3 step 5).
 8. **After reboot.** Maintenance shows "Installed, verifying", then "Verified" or "Pending verification" (16.3 steps 6 and 7).
 9. **Upload failure** (device rejects, or the transfer breaks). "Upload failed: [reason]. Nothing was changed." Maintenance is shown again.
 
