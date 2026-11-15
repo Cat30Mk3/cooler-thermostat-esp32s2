@@ -280,15 +280,16 @@ int32_t channelScale(uint8_t channel) {
     }
 }
 
-Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpoch) {
+namespace {
+
+// Shared summary loop. get(i) returns the i-th record, ascending, and must stay valid for i-1.
+template <typename Get>
+Summary summarizeImpl(size_t n, Get get, uint32_t fromEpoch, uint32_t toEpoch) {
     Summary s{};
     s.minTempCentiC = 0;
     s.maxTempCentiC = 0;
-    if (in == nullptr) {
-        return s;
-    }
     for (size_t i = 0; i < n; i++) {
-        const Record& r = in[i];
+        const Record& r = get(i);
         if (r.epoch < fromEpoch || r.epoch >= toEpoch) {
             continue;
         }
@@ -304,7 +305,7 @@ Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpo
 
         const bool onAtClose = (r.sample.flags & kFlagOutputOn) != 0;
         if (onAtClose && i > 0) {
-            const Record& prev = in[i - 1];
+            const Record& prev = get(i - 1);
             const bool contiguous = prev.epoch + kMinuteSeconds == r.epoch;
             if (contiguous && (prev.sample.flags & kFlagOutputOn) == 0) {
                 s.cycles++;
@@ -315,6 +316,61 @@ Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpo
         s.onPercent = 100.0 * s.onSeconds / (static_cast<double>(s.minutes) * kMinuteSeconds);
     }
     return s;
+}
+
+}  // namespace
+
+Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpoch) {
+    if (in == nullptr) {
+        return Summary{};
+    }
+    return summarizeImpl(n, [in](size_t i) -> const Record& { return in[i]; }, fromEpoch, toEpoch);
+}
+
+RecordRing::RecordRing(Record* storage, size_t capacity)
+    : store_(storage), cap_(storage == nullptr ? 0 : capacity), head_(0), count_(0) {}
+
+void RecordRing::clear() {
+    head_ = 0;
+    count_ = 0;
+}
+
+void RecordRing::push(const Record& r) {
+    if (cap_ == 0) {
+        return;
+    }
+    if (count_ < cap_) {
+        store_[(head_ + count_) % cap_] = r;
+        count_++;
+    } else {
+        store_[head_] = r;
+        head_ = (head_ + 1) % cap_;
+    }
+}
+
+size_t RecordRing::size() const { return count_; }
+
+size_t RecordRing::capacity() const { return cap_; }
+
+const Record& RecordRing::at(size_t i) const { return store_[(head_ + i) % cap_]; }
+
+size_t RecordRing::firstAtOrAfter(uint32_t epoch) const {
+    size_t lo = 0;
+    size_t hi = count_;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (at(mid).epoch < epoch) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
+Summary summarizeRing(const RecordRing& ring, uint32_t fromEpoch, uint32_t toEpoch) {
+    return summarizeImpl(ring.size(), [&ring](size_t i) -> const Record& { return ring.at(i); },
+                         fromEpoch, toEpoch);
 }
 
 Append rotationAppend(Rotation& r, uint32_t recordsPerFile) {

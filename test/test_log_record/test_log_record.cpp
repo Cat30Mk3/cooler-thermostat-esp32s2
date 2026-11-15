@@ -623,8 +623,75 @@ void test_n4_19_record_reader_yields_in_order_and_stops_at_torn_batch(void) {
   }
 }
 
+void test_ring_wraps_and_keeps_newest_in_order(void) {
+  Record store[4];
+  RecordRing ring(store, 4);
+  TEST_ASSERT_EQUAL_UINT32(0, static_cast<uint32_t>(ring.size()));
+  for (uint32_t i = 0; i < 6; i++) {
+    Record r{};
+    r.epoch = i * 60;
+    ring.push(r);
+  }
+  TEST_ASSERT_EQUAL_UINT32(4, static_cast<uint32_t>(ring.size()));
+  TEST_ASSERT_EQUAL_UINT32(4, static_cast<uint32_t>(ring.capacity()));
+  TEST_ASSERT_EQUAL_UINT32(120, ring.at(0).epoch);
+  TEST_ASSERT_EQUAL_UINT32(180, ring.at(1).epoch);
+  TEST_ASSERT_EQUAL_UINT32(300, ring.at(3).epoch);
+
+  ring.clear();
+  TEST_ASSERT_EQUAL_UINT32(0, static_cast<uint32_t>(ring.size()));
+}
+
+void test_ring_first_at_or_after_uses_epoch_order(void) {
+  Record store[4];
+  RecordRing ring(store, 4);
+  for (uint32_t i = 0; i < 6; i++) {
+    Record r{};
+    r.epoch = i * 60;
+    ring.push(r);  // holds 120, 180, 240, 300
+  }
+  TEST_ASSERT_EQUAL_UINT32(0, static_cast<uint32_t>(ring.firstAtOrAfter(0)));
+  TEST_ASSERT_EQUAL_UINT32(0, static_cast<uint32_t>(ring.firstAtOrAfter(120)));
+  TEST_ASSERT_EQUAL_UINT32(2, static_cast<uint32_t>(ring.firstAtOrAfter(200)));
+  TEST_ASSERT_EQUAL_UINT32(4, static_cast<uint32_t>(ring.firstAtOrAfter(1000)));
+}
+
+void test_ring_summary_matches_array_summary_across_wrap(void) {
+  // Bit 0 of Sample::flags is output-on (log_record.cpp kFlagOutputOn).
+  constexpr uint16_t kOutputOnBit = 1u << 0;
+  // Six minutes: ON at 180 s and 300 s, OFF elsewhere. Both ON minutes start a cycle.
+  // The 180 s edge needs the OFF minute at 120 s, which lies before the window; the ring
+  // still holds it (capacity 4 keeps 120, 180, 240, 300).
+  Record all[6];
+  const bool on[6] = {false, false, false, true, false, true};
+  for (int i = 0; i < 6; i++) {
+    all[i] = Record{};
+    all[i].epoch = static_cast<uint32_t>(i) * 60;
+    all[i].sample.onSeconds = on[i] ? 60 : 0;
+    all[i].sample.tempCentiC = static_cast<int16_t>(2000 + i * 10);
+    all[i].sample.flags = on[i] ? kOutputOnBit : 0;
+  }
+  Record store[4];
+  RecordRing ring(store, 4);
+  for (int i = 0; i < 6; i++) {
+    ring.push(all[i]);
+  }
+  Summary fromArray = summarize(all, 6, 180, 360);
+  Summary fromRing = summarizeRing(ring, 180, 360);
+  TEST_ASSERT_EQUAL_UINT32(fromArray.minutes, fromRing.minutes);
+  TEST_ASSERT_EQUAL_UINT32(fromArray.onSeconds, fromRing.onSeconds);
+  TEST_ASSERT_EQUAL_UINT32(fromArray.cycles, fromRing.cycles);
+  TEST_ASSERT_DOUBLE_WITHIN(0.0001, fromArray.onPercent, fromRing.onPercent);
+  TEST_ASSERT_EQUAL_INT16(fromArray.minTempCentiC, fromRing.minTempCentiC);
+  TEST_ASSERT_EQUAL_INT16(fromArray.maxTempCentiC, fromRing.maxTempCentiC);
+  TEST_ASSERT_EQUAL_UINT32(2, fromRing.cycles);  // edges at 180 s and 300 s
+}
+
 int main(void) {
   UNITY_BEGIN();
+  RUN_TEST(test_ring_wraps_and_keeps_newest_in_order);
+  RUN_TEST(test_ring_first_at_or_after_uses_epoch_order);
+  RUN_TEST(test_ring_summary_matches_array_summary_across_wrap);
   RUN_TEST(test_crc16_known_answer);
   RUN_TEST(test_n4_01_batch_round_trip_restores_every_field);
   RUN_TEST(test_n4_02_full_batch_is_120_bytes_and_partial_batch_sizes_match);

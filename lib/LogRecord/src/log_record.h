@@ -138,6 +138,31 @@ struct Summary {
 // (contiguous, one minute earlier) had bit 0 OFF. The previous record may lie before the window.
 Summary summarize(const Record* in, size_t n, uint32_t fromEpoch, uint32_t toEpoch);
 
+// Fixed-capacity RAM copy of the newest minute records, so the Trend page and summary
+// never scan flash (design 11.7). The caller owns the storage. Records must be pushed in
+// ascending epoch order. When full, push overwrites the oldest record.
+class RecordRing {
+public:
+    RecordRing(Record* storage, size_t capacity);
+    void clear();
+    void push(const Record& r);
+    size_t size() const;
+    size_t capacity() const;
+    // Index 0 is the oldest record. Requires i < size().
+    const Record& at(size_t i) const;
+    // Index of the first record with epoch >= epoch, or size() if none.
+    size_t firstAtOrAfter(uint32_t epoch) const;
+
+private:
+    Record* store_;
+    size_t cap_;
+    size_t head_;
+    size_t count_;
+};
+
+// Same result as summarize() over the records held by the ring.
+Summary summarizeRing(const RecordRing& ring, uint32_t fromEpoch, uint32_t toEpoch);
+
 // UTC bounds [fromEpoch, toEpoch) of the local calendar day `dayIndex` (from tzone::localDayIndex).
 // A 23 h or 25 h DST day gives its real length. A midnight that falls in a spring-forward gap
 // uses the standard offset (N4-13).
