@@ -139,6 +139,7 @@ constexpr const char* kWdtLatchNvsKey = "wdt_latch";
 // ---- OTA update (design section 16, Phase 5) --------------------------------
 constexpr float kOtaMinBatteryV = 12.5f;          // pre-check: 12 V at or above this before a write (16.3 step 3)
 constexpr size_t kOtaImageHeadBytes = 1024;       // image head read for the header and app descriptor checks
+constexpr size_t kOtaSlotBytes = 0x1B0000;        // app0/app1 size in partitions.csv
 constexpr uint32_t kOtaHealthTimeoutMs = 60000;   // new image must report healthy within this (16.3 step 6)
 constexpr uint8_t kOtaImageMagic = 0xE9;          // ESP32 image header magic byte
 constexpr size_t kOtaImageHeaderBytes = 24;       // ESP32 image header size

@@ -14,6 +14,7 @@
 #include "faults.h"
 #include "log_export.h"
 #include "local_time.h"
+#include "ota_portal.h"
 #include "secrets.h"
 #include "settings.h"
 #include "timezone.h"
@@ -53,6 +54,7 @@ constexpr char kMenuTemplate[] = R"HTML(<!doctype html><html><head><meta charset
 <button type='button' class='btn bn' onclick='location.href="/energy"'>Energy</button>
 <button type='button' class='btn bn' onclick='location.href="/trend"'>Trend</button>
 <button type='button' class='btn bn' onclick='location.href="/system"'>System</button>
+<button type='button' class='btn bn' onclick='location.href="/maintenance"'>Maintenance</button>
 <button type='button' class='btn bn' onclick='location.href="/about"'>About</button>
 %s
 </div></div></body></html>)HTML";
@@ -557,6 +559,10 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   server_.on("/system", HTTP_GET, [this] {
     onRequest();
     if (requireLogin()) sendPage(kSystemPage);
+  });
+  ota_portal::attach(server_, [this] {
+    onRequest();
+    return requireLogin();
   });
   server_.on("/temp", HTTP_GET, [this] {
     onRequest();
