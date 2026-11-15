@@ -136,6 +136,19 @@ constexpr uint32_t kWatchdogTimeoutS = 10;
 constexpr uint32_t kWdtLatchClearMs = 60000;
 constexpr const char* kWdtLatchNvsKey = "wdt_latch";
 
+// ---- OTA update (design section 16, Phase 5) --------------------------------
+constexpr float kOtaMinBatteryV = 12.5f;          // pre-check: 12 V at or above this before a write (16.3 step 3)
+constexpr size_t kOtaImageHeadBytes = 1024;       // image head read for the header and app descriptor checks
+constexpr uint32_t kOtaHealthTimeoutMs = 60000;   // new image must report healthy within this (16.3 step 6)
+constexpr uint8_t kOtaImageMagic = 0xE9;          // ESP32 image header magic byte
+constexpr size_t kOtaImageHeaderBytes = 24;       // ESP32 image header size
+constexpr size_t kOtaChipIdOffset = 12;           // little-endian chip ID in the image header
+constexpr uint16_t kOtaChipIdEsp32S2 = 2;
+constexpr uint32_t kOtaAppDescMagic = 0xABCD5432u;  // esp_app_desc_t magic word
+constexpr size_t kOtaAppDescVersionOffset = 16;   // version field offset inside esp_app_desc_t
+constexpr size_t kOtaAppDescVersionLen = 32;
+constexpr size_t kOtaAppDescBytes = kOtaAppDescVersionOffset + kOtaAppDescVersionLen;
+
 // ---- Web access point (design section 11, Phase 2) --------------------------
 constexpr const char* kApSsid = "CoolerThermostat-AP";
 constexpr uint8_t kApChannel = 1;
