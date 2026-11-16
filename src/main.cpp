@@ -296,6 +296,9 @@ void setup() {
 
   // Minute log (Phase 4). A reset by the task watchdog marks the first minute after boot (bit 2).
   g_minuteLog.begin(board_io::resetWasTaskWatchdog() ? static_cast<uint16_t>(1u << 2) : 0u);
+  // Planned restarts (OTA, rollback, reboot request) store the energy totals first, so only the
+  // seconds after the last store are lost on a planned restart.
+  g_portal.setBeforeRestart([] { flushEnergy(millis() / 1000u); });
 
   // Watchdog latch (D-75). Read before any I2C use, so a DS3231 or bus fault cannot hide it.
   // The reset reason sets the latch on the first task-watchdog reset of an event only.

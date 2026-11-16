@@ -6,6 +6,8 @@
 #include <DNSServer.h>
 #include <WebServer.h>
 
+#include <functional>
+
 #include "ap_session.h"
 #include "app_state.h"
 #include "clock_rtc.h"
@@ -26,6 +28,10 @@ class Portal {
 
  // True from a successful Update until the reboot. The cooler is held OFF during this time.
  bool rebootPending() const { return rebootPending_; }
+
+  // Runs just before every planned restart (OTA, rollback, reboot request) so the caller can
+  // store its totals. The minute log is flushed by the portal itself.
+  void setBeforeRestart(std::function<void()> fn) { beforeRestart_ = std::move(fn); }
 
  private:
   void start();
@@ -83,6 +89,7 @@ class Portal {
   uint32_t exitAtMs_ = 0;
   bool rebootPending_ = false;
   uint32_t rebootAtMs_ = 0;
+  std::function<void()> beforeRestart_;
   uint8_t apStationsShown_ = 0;
   ota_check::BatteryWindow batteryWindow_{cfg::kOtaBatterySamples};
   uint32_t batterySampleAtMs_ = 0;

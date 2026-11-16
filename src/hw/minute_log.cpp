@@ -233,6 +233,14 @@ bool Log::flushPartial(uint32_t nowS) {
   return true;
 }
 
+bool Log::flushNow(uint32_t nowS) {
+  if (batch_.count == 0) return false;
+  writeBatch(batchFile_);
+  hasFlushed_ = true;
+  lastFlushS_ = nowS;
+  return true;
+}
+
 size_t Log::readFile(uint8_t index, uint32_t offset, uint8_t* buf, size_t n) const {
   File f = LittleFS.open(kFiles[index & 1u], FILE_READ);
   if (!f || !f.seek(offset)) return 0;

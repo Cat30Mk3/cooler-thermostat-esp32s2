@@ -712,6 +712,9 @@ void Portal::service(uint32_t nowMs) {
   }
   if (rebootPending_ && static_cast<int32_t>(nowMs - rebootAtMs_) >= 0) {
     Serial.println("Reboot: restarting now");
+    // Pending minute records and the energy totals are stored before the restart (no interval wait).
+    log_.flushNow(live_.clockValid ? static_cast<uint32_t>(live_.clockNow.unixtime()) : 0u);
+    if (beforeRestart_) beforeRestart_();
     ESP.restart();
   }
 

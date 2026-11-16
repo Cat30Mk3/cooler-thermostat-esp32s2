@@ -25,6 +25,10 @@ class Log {
   // Writes the pending partial batch when a flush is due (D-38, risk 33). Returns true if written.
   bool flushPartial(uint32_t nowS);
 
+  // Writes the pending batch now, ignoring the flush interval. Used before a planned reboot.
+  // The minute still open in RAM is not written. Returns true if written.
+  bool flushNow(uint32_t nowS);
+
   // Sets the zone used for the local-day summaries. They are rebuilt from flash on the next addSecond.
   void setZone(const tzone::Parsed& zone);
 
