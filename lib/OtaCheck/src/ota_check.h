@@ -6,7 +6,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "config.h"
+
 namespace ota_check {
+
+// Build identity stored in each image as "version|hash|stamp" (see src/hw/build_info.cpp).
+struct BuildMarker {
+  char version[cfg::kBuildVersionCap + 1];
+  char hash[cfg::kBuildHashCap + 1];
+  char stamp[cfg::kBuildStampCap + 1];
+};
+
+// Parses the payload between the marker tags. Returns false unless all three fields are
+// present, non-empty and within their caps.
+bool parseBuildMarker(const char* text, size_t len, BuildMarker& out);
 
 enum class Reject : uint8_t {
   kNone,

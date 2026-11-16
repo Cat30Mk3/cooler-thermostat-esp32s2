@@ -14,6 +14,7 @@
 #include "hw/analog_inputs.h"
 #include "hw/app_state.h"
 #include "hw/board_io.h"
+#include "hw/build_info.h"
 #include "hw/clock_rtc.h"
 #include "hw/minute_log.h"
 #include "hw/nvs_store.h"
@@ -257,6 +258,21 @@ void setup() {
       !energy::decode(energyText, g_live.energyTotals)) {
     Serial.println("WARNING: stored energy totals invalid; totals start from zero");
   }
+
+  // Build identity for the Maintenance page. The other slot only changes by OTA, which reboots,
+  // so it is read once here.
+  build_info::scanOtherSlot(board_io::feedWatchdog);
+
+  // The image that boots after an OTA install records its own build ID. A USB flash never runs
+  // this code, so it leaves the record unchanged and the page reads it as USB.
+  char buildId[cfg::kBuildIdCap + 1];
+  if (ota_portal::bootAfterUpdate() && g_live.settingsLoaded && build_info::formatBuildId(buildId, sizeof(buildId)) &&
+      !g_store.write(cfg::kOtaBuildNvsKey, buildId)) {
+    Serial.println("WARNING: OTA build record not saved");
+  }
+  char otaRecord[cfg::kBuildIdCap + 1] = {};
+  if (g_live.settingsLoaded) g_store.read(cfg::kOtaBuildNvsKey, otaRecord, sizeof(otaRecord));
+  ota_portal::setLastOtaBuild(otaRecord);
 
   // Minute log (Phase 4). A reset by the task watchdog marks the first minute after boot (bit 2).
   g_minuteLog.begin(board_io::resetWasTaskWatchdog() ? static_cast<uint16_t>(1u << 2) : 0u);

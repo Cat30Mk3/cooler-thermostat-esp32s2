@@ -66,5 +66,34 @@ float BatteryWindow::mean() const {
   return sum / static_cast<float>(count_);
 }
 
+bool parseBuildMarker(const char* text, size_t len, BuildMarker& out) {
+  // Split into three fields on exactly two '|' separators.
+  const char* fields[3];
+  size_t lens[3];
+  size_t field = 0;
+  size_t start = 0;
+  for (size_t i = 0; i <= len; ++i) {
+    if (i == len || text[i] == '|') {
+      if (field >= 3) return false;
+      fields[field] = text + start;
+      lens[field] = i - start;
+      ++field;
+      start = i + 1;
+    }
+  }
+  if (field != 3) return false;
+  if (lens[0] == 0 || lens[0] > cfg::kBuildVersionCap) return false;
+  if (lens[1] == 0 || lens[1] > cfg::kBuildHashCap) return false;
+  if (lens[2] == 0 || lens[2] > cfg::kBuildStampCap) return false;
+
+  for (size_t i = 0; i < lens[0]; ++i) out.version[i] = fields[0][i];
+  out.version[lens[0]] = '\0';
+  for (size_t i = 0; i < lens[1]; ++i) out.hash[i] = fields[1][i];
+  out.hash[lens[1]] = '\0';
+  for (size_t i = 0; i < lens[2]; ++i) out.stamp[i] = fields[2][i];
+  out.stamp[lens[2]] = '\0';
+  return true;
+}
+
 }  // namespace ota_check
 

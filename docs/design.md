@@ -794,7 +794,7 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 4. The image is written to the inactive slot. The cooler is held OFF during the write (decided, D-132, which replaces the keep-controlling choice in D-129). The OFF state is the safe default, and the write takes under a minute against the enclosure's thermal time constant. The upload callback feeds the watchdog on every chunk.
 5. The image is verified and the boot selector is switched to the new slot. The device reboots. On reboot the cooler starts OFF (section 1) and then follows the normal startup.
 6. The new firmware starts in the "pending verify" state. `setup()` marks the image valid once it completes (D-135). There is no sensor or control health gate and no timed rollback (D-134 is superseded). Automatic rollback therefore covers only a build that cannot finish `setup()`: a crash, a boot loop, or a watchdog reset during boot. Rollback needs the bootloader rollback option, which is enabled in the build (section 15, item 10).
-7. The Maintenance page shows the version and the active slot. A "pending verification" or "verified" line is not implemented yet and is an open question. Because the image is marked valid at the end of `setup()`, a pending state is not visible in normal use.
+7. The Maintenance page shows a table with the running and other slot (version, git short hash, build time, slot) and "Last update: OTA or USB" (D-140). A "pending verification" or "verified" line is not implemented yet and is an open question. Because the image is marked valid at the end of `setup()`, a pending state is not visible in normal use.
 
 ### 16.4 Failure cases
 
@@ -818,7 +818,7 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 
 ### 16.7 Version
 
-- `kFwVersion` in the Globals header (`cfg::kFwVersion`), format major.minor.patch. It is shown on the status page, in the serial `status` output, and in the boot log. The Maintenance page shows it with the build date and time from the app descriptor.
+- `kFwVersion` in the Globals header (`cfg::kFwVersion`), format major.minor.patch. It is shown on the status page, in the serial `status` output, and in the boot log. The Maintenance page shows it in the build table with the git short hash (`-dirty` when the tree has uncommitted changes) and the build time (D-140). The About page is unchanged for now.
 
 ### 16.8 Phase 5 acceptance
 

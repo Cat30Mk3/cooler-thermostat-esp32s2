@@ -149,6 +149,39 @@ void test_battery_window_nan_restarts_the_window(void) {
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.8f, w.mean());
 }
 
+void test_build_marker_parses_version_hash_and_stamp(void) {
+  const char* text = "0.4.10|a1b2c3d-dirty|2026-11-16 08:43";
+  ota_check::BuildMarker m;
+  TEST_ASSERT_TRUE(ota_check::parseBuildMarker(text, strlen(text), m));
+  TEST_ASSERT_EQUAL_STRING("0.4.10", m.version);
+  TEST_ASSERT_EQUAL_STRING("a1b2c3d-dirty", m.hash);
+  TEST_ASSERT_EQUAL_STRING("2026-11-16 08:43", m.stamp);
+}
+
+void test_build_marker_rejects_missing_field(void) {
+  const char* text = "0.4.10|a1b2c3d";
+  ota_check::BuildMarker m;
+  TEST_ASSERT_FALSE(ota_check::parseBuildMarker(text, strlen(text), m));
+}
+
+void test_build_marker_rejects_extra_field(void) {
+  const char* text = "0.4.10|a1b2c3d|2026-11-16 08:43|extra";
+  ota_check::BuildMarker m;
+  TEST_ASSERT_FALSE(ota_check::parseBuildMarker(text, strlen(text), m));
+}
+
+void test_build_marker_rejects_empty_field(void) {
+  const char* text = "0.4.10||2026-11-16 08:43";
+  ota_check::BuildMarker m;
+  TEST_ASSERT_FALSE(ota_check::parseBuildMarker(text, strlen(text), m));
+}
+
+void test_build_marker_rejects_overlong_field(void) {
+  const char* text = "0.4.10|a1b2c3d|2026-11-16 08:43 and more text here";
+  ota_check::BuildMarker m;
+  TEST_ASSERT_FALSE(ota_check::parseBuildMarker(text, strlen(text), m));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_ota_battery_below_minimum_is_refused);
@@ -166,5 +199,10 @@ int main(void) {
   RUN_TEST(test_battery_window_is_nan_until_full);
   RUN_TEST(test_battery_window_mean_follows_rolling_samples);
   RUN_TEST(test_battery_window_nan_restarts_the_window);
+  RUN_TEST(test_build_marker_parses_version_hash_and_stamp);
+  RUN_TEST(test_build_marker_rejects_missing_field);
+  RUN_TEST(test_build_marker_rejects_extra_field);
+  RUN_TEST(test_build_marker_rejects_empty_field);
+  RUN_TEST(test_build_marker_rejects_overlong_field);
   return UNITY_END();
 }

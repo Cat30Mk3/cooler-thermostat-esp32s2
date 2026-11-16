@@ -8,11 +8,13 @@
 namespace cfg {
 
 // ---- Firmware identity ------------------------------------------------------
+// Macro so the build marker can join it with string literals (build_info.cpp).
 #ifdef TEST_BUILD
-constexpr const char* kFwVersion = "0.4.1-TEST";
+#define CT_FW_VERSION "0.4.1-TEST"
 #else
-constexpr const char* kFwVersion = "0.4.9";
+#define CT_FW_VERSION "0.4.12"
 #endif
+constexpr const char* kFwVersion = CT_FW_VERSION;
 constexpr const char* kProjectName = "Cooler Thermostat";
 // Set to the GitHub repository URL once it is published. Empty shows "not set" on the About page.
 constexpr const char* kProjectUrl = "https://github.com/Cat30Mk3/cooler-thermostat-esp32s2";
@@ -152,6 +154,11 @@ constexpr size_t kOtaAppDescVersionLen = 32;
 constexpr size_t kOtaAppDescBytes = kOtaAppDescVersionOffset + kOtaAppDescVersionLen;
 constexpr uint32_t kOtaRebootDelayMs = 20000;     // countdown shown on the success page after a successful Update
 constexpr uint32_t kOtaRebootMarginMs = 3000;     // device waits this much longer, so the phone's countdown ends first
+constexpr const char* kOtaBuildNvsKey = "ota_build";  // build ID of the last image this device installed by OTA
+constexpr size_t kBuildIdCap = 48;                // "hash|stamp" text, see build_info::buildId
+constexpr size_t kBuildVersionCap = 16;           // version text, longest value 0.4.1-TEST
+constexpr size_t kBuildHashCap = 24;              // git short hash plus "-dirty"
+constexpr size_t kBuildStampCap = 20;             // "YYYY-MM-DD HH:MM"
 
 // ---- Web access point (design section 11, Phase 2) --------------------------
 constexpr const char* kApSsid = "CoolerThermostat-AP";

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "config.h"
+#include "build_info.h"
 #include "ota_check.h"
 
 namespace ota_portal {
@@ -20,11 +21,10 @@ constexpr uint32_t kUpdateBootMagic = 0x0A7AB007u;
 RTC_NOINIT_ATTR uint32_t g_rtcUpdateMagic;
 bool g_bootAfterUpdate = false;
 
-// %s version, build date, build time, running slot, update slot, %u slot bytes, boot note,
-// then the script values: %u slot bytes, battery text or null, minimum battery volts.
-constexpr char kMaintenanceTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Maintenance</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}p{color:#555;font-size:.9em;}input[type=file]{width:100%%;box-sizing:border-box;margin:8px 0;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.btn:disabled{opacity:.5;cursor:default;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{border:1px solid #ccc;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;background:#f5f5f5;}.ok{background:#e8f5e9;border-color:#2e7d32;}.bad{background:#ffebee;border-color:#c62828;}</style></head><body><div class='c'><h1>Cooler Maintenance</h1><div class='bdy'>
+// %s info block, then the script values: %u slot bytes, battery text or null, minimum battery volts.
+constexpr char kMaintenanceTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Maintenance</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}p{color:#555;font-size:.9em;}input[type=file]{width:100%%;box-sizing:border-box;margin:8px 0;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.btn:disabled{opacity:.5;cursor:default;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{border:1px solid #ccc;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;background:#f5f5f5;}.ok{background:#e8f5e9;border-color:#2e7d32;}.bad{background:#ffebee;border-color:#c62828;}table{width:100%%;border-collapse:collapse;font-size:.9em;}th,td{text-align:left;padding:3px 4px;border-bottom:1px solid #ddd;}</style></head><body><div class='c'><h1>Cooler Maintenance</h1><div class='bdy'>
 <p>Firmware update. Choose the firmware file (.bin) first. Update is enabled only when the file passes the checks. Cancel clears the choice and stays on this page. Menu leaves without changes.</p>
-<div class='msg' id='info'>Version %s. Built %s %s.<br>Running slot: %s.<br>Update slot: %s (%u bytes).<br>Last boot: %s.<br>12 V: <span id='bv'></span>.<br>File size: <span id='sz'>none chosen</span>.</div>
+<div class='msg' id='info'>%s<br>12 V: <span id='bv'></span>.<br>File size: <span id='sz'>none chosen</span>.</div>
 <form id='fm' method='POST' action='/ota/upload' enctype='multipart/form-data'>
 <input type='file' id='f' name='firmware' accept='.bin,application/octet-stream'>
 <div class='msg' id='m'>No file chosen.</div>
@@ -318,8 +318,49 @@ void onUploadDone(WebServer& server) {
 
 const char* labelOf(const esp_partition_t* p) { return p ? p->label : "unknown"; }
 
+// Last OTA install, as "hash|stamp" from NVS (set by main at boot). Empty when there is no record.
+char g_lastOtaBuild[cfg::kBuildIdCap + 1] = "";
+
+// "OTA" only when the record matches the running build; otherwise "USB" (also when there is no record).
+const char* lastMethod() {
+  char running[cfg::kBuildIdCap + 1];
+  if (g_lastOtaBuild[0] != '\0' && build_info::formatBuildId(running, sizeof(running)) &&
+      strcmp(running, g_lastOtaBuild) == 0) {
+    return "OTA";
+  }
+  return "USB";
+}
+
+void formatOtherRow(const build_info::SlotInfo& s, char* out, size_t cap) {
+  switch (s.state) {
+    case build_info::SlotState::kKnown:
+      snprintf(out, cap, "<tr><td>%s (Standby)</td><td>%s</td><td>%s</td><td>%s</td></tr>", s.label,
+               s.marker.version, s.marker.hash, s.marker.stamp);
+      break;
+    case build_info::SlotState::kNoMarker:
+      snprintf(out, cap, "<tr><td>%s (Standby)</td><td colspan='3'>image without build info</td></tr>", s.label);
+      break;
+    case build_info::SlotState::kNoImage:
+      snprintf(out, cap, "<tr><td>%s (Standby)</td><td colspan='3'>no valid image</td></tr>", s.label);
+      break;
+  }
+}
+
+// Info block: a table of the running and other slot, then the method used for the last install.
+void formatInfo(char* out, size_t cap) {
+  char runRow[160];
+  char otherRow[160];
+  snprintf(runRow, sizeof(runRow), "<tr><td>%s (running)</td><td>%s</td><td>%s</td><td>%s</td></tr>",
+           labelOf(esp_ota_get_running_partition()), cfg::kFwVersion, build_info::gitHash(),
+           build_info::buildStamp());
+  formatOtherRow(build_info::otherSlot(), otherRow, sizeof(otherRow));
+  snprintf(out, cap,
+           "<table><tr><th>Slot</th><th>Version</th><th>Git</th><th>Built</th></tr>%s%s</table>"
+           "Last update: %s.",
+           runRow, otherRow, lastMethod());
+}
+
 void sendMaintenance(WebServer& server) {
-  const esp_app_desc_t* desc = esp_ota_get_app_description();
   const float volts = hooksStore().batteryV();
   char battJs[12];
   if (isnan(volts)) {
@@ -327,10 +368,10 @@ void sendMaintenance(WebServer& server) {
   } else {
     snprintf(battJs, sizeof(battJs), "%.2f", static_cast<double>(volts));
   }
+  char infoHtml[640];
+  formatInfo(infoHtml, sizeof(infoHtml));
   const unsigned slot = static_cast<unsigned>(cfg::kOtaSlotBytes);
-  if (snprintf(g_maintenanceHtml, sizeof(g_maintenanceHtml), kMaintenanceTemplate, cfg::kFwVersion, desc->date,
-               desc->time, labelOf(esp_ota_get_running_partition()), labelOf(esp_ota_get_next_update_partition(nullptr)),
-               slot, g_bootAfterUpdate ? "after firmware update" : "not after an update", slot, battJs,
+  if (snprintf(g_maintenanceHtml, sizeof(g_maintenanceHtml), kMaintenanceTemplate, infoHtml, slot, battJs,
                static_cast<double>(cfg::kOtaMinBatteryV)) >= static_cast<int>(sizeof(g_maintenanceHtml))) {
     server.send(500, "text/plain", "maintenance buffer too small");
     return;
@@ -366,6 +407,10 @@ void noteBootAfterUpdate() {
 }
 
 bool bootAfterUpdate() { return g_bootAfterUpdate; }
+
+void setLastOtaBuild(const char* buildId) {
+  snprintf(g_lastOtaBuild, sizeof(g_lastOtaBuild), "%s", buildId ? buildId : "");
+}
 
 }  // namespace ota_portal
 
