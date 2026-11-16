@@ -122,7 +122,8 @@ void runControl(uint32_t nowMs) {
   in.wdtLatched = g_live.wdtLatched;
 
   g_live.out = g_controller.step(in);
-  g_live.coolerOn = g_live.out.coolerOn;
+  // Held OFF from a successful Update until the reboot (D-138).
+  g_live.coolerOn = g_live.out.coolerOn && !g_portal.rebootPending();
   board_io::setCooler(g_live.coolerOn);
 }
 

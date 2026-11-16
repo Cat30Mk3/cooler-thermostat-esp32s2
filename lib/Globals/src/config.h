@@ -9,9 +9,9 @@ namespace cfg {
 
 // ---- Firmware identity ------------------------------------------------------
 #ifdef TEST_BUILD
-constexpr const char* kFwVersion = "0.4.0-TEST";
+constexpr const char* kFwVersion = "0.4.1-TEST";
 #else
-constexpr const char* kFwVersion = "0.4.0";
+constexpr const char* kFwVersion = "0.4.9";
 #endif
 constexpr const char* kProjectName = "Cooler Thermostat";
 // Set to the GitHub repository URL once it is published. Empty shows "not set" on the About page.
@@ -137,7 +137,9 @@ constexpr uint32_t kWdtLatchClearMs = 60000;
 constexpr const char* kWdtLatchNvsKey = "wdt_latch";
 
 // ---- OTA update (design section 16, Phase 5) --------------------------------
-constexpr float kOtaMinBatteryV = 12.5f;          // pre-check: 12 V at or above this before a write (16.3 step 3)
+constexpr float kOtaMinBatteryV = 12.5f; // pre-check: 12 V mean at or above this before a write (16.3 step 3). Equals the LVC restore default, so the cooler load cannot pass the gate.
+constexpr uint8_t kOtaBatterySamples = 5;         // rolling mean window for the 12 V gate
+constexpr uint32_t kOtaBatterySampleMs = 1000;    // interval between window samples
 constexpr size_t kOtaImageHeadBytes = 1024;       // image head read for the header and app descriptor checks
 constexpr size_t kOtaSlotBytes = 0x1B0000;        // app0/app1 size in partitions.csv
 constexpr uint8_t kOtaImageMagic = 0xE9;          // ESP32 image header magic byte
@@ -148,7 +150,8 @@ constexpr uint32_t kOtaAppDescMagic = 0xABCD5432u;  // esp_app_desc_t magic word
 constexpr size_t kOtaAppDescVersionOffset = 16;   // version field offset inside esp_app_desc_t
 constexpr size_t kOtaAppDescVersionLen = 32;
 constexpr size_t kOtaAppDescBytes = kOtaAppDescVersionOffset + kOtaAppDescVersionLen;
-constexpr uint32_t kOtaRebootDelayMs = 5000;      // reboot after a successful Update; time to read the success message
+constexpr uint32_t kOtaRebootDelayMs = 20000;     // countdown shown on the success page after a successful Update
+constexpr uint32_t kOtaRebootMarginMs = 3000;     // device waits this much longer, so the phone's countdown ends first
 
 // ---- Web access point (design section 11, Phase 2) --------------------------
 constexpr const char* kApSsid = "CoolerThermostat-AP";

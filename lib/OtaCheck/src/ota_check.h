@@ -23,4 +23,20 @@ enum class Reject : uint8_t {
 // imageSize: total upload size. slotSize: size of the inactive app slot.
 Reject checkImage(float batteryV, const uint8_t* head, size_t headLen, size_t imageSize, size_t slotSize);
 
+// Rolling mean of 12 V readings. mean() is NaN until `capacity` valid samples have been
+// pushed, so one reading cannot open the update gate. A NaN push clears the window.
+class BatteryWindow {
+ public:
+  explicit BatteryWindow(uint8_t capacity);
+  void push(float volts);
+  float mean() const;
+
+ private:
+  static constexpr uint8_t kMaxSamples = 16;
+  float samples_[kMaxSamples] = {};
+  uint8_t capacity_;
+  uint8_t count_ = 0;
+  uint8_t next_ = 0;
+};
+
 }  // namespace ota_check

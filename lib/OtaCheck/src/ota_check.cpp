@@ -1,5 +1,7 @@
 #include "ota_check.h"
 
+#include <math.h>
+
 #include "config.h"
 
 namespace ota_check {
@@ -42,6 +44,26 @@ Reject checkImage(float batteryV, const uint8_t* head, size_t headLen, size_t im
     return Reject::kNone;
   }
   return Reject::kNoAppDesc;
+}
+
+BatteryWindow::BatteryWindow(uint8_t capacity) : capacity_(capacity > kMaxSamples ? kMaxSamples : capacity) {}
+
+void BatteryWindow::push(float volts) {
+  if (!(volts == volts)) {  // NaN: no valid reading, start over
+    count_ = 0;
+    next_ = 0;
+    return;
+  }
+  samples_[next_] = volts;
+  next_ = static_cast<uint8_t>((next_ + 1) % capacity_);
+  if (count_ < capacity_) ++count_;
+}
+
+float BatteryWindow::mean() const {
+  if (count_ < capacity_) return NAN;
+  float sum = 0.0f;
+  for (uint8_t i = 0; i < count_; ++i) sum += samples_[i];
+  return sum / static_cast<float>(count_);
 }
 
 }  // namespace ota_check

@@ -10,6 +10,7 @@
 #include "app_state.h"
 #include "clock_rtc.h"
 #include "minute_log.h"
+#include "ota_check.h"
 #include "settings.h"
 
 namespace web_portal {
@@ -22,6 +23,9 @@ class Portal {
   // Call once per loop pass. Advances the session timers, starts or stops the AP to match
   // the session, serves pending requests and runs the deferred exit and reboot.
   void service(uint32_t nowMs);
+
+ // True from a successful Update until the reboot. The cooler is held OFF during this time.
+ bool rebootPending() const { return rebootPending_; }
 
  private:
   void start();
@@ -79,6 +83,9 @@ class Portal {
   uint32_t exitAtMs_ = 0;
   bool rebootPending_ = false;
   uint32_t rebootAtMs_ = 0;
+  uint8_t apStationsShown_ = 0;
+  ota_check::BatteryWindow batteryWindow_{cfg::kOtaBatterySamples};
+  uint32_t batterySampleAtMs_ = 0;
 };
 
 }  // namespace web_portal

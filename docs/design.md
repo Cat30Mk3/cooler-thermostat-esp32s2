@@ -845,11 +845,11 @@ Entry: Menu > Maintenance (AP open and logged in). The page shows the firmware v
    - first bytes are the ESP image magic and the header chip ID is ESP32-S2.
    
    A failure returns to Maintenance with a red message, for example "Not an ESP32-S2 firmware file. Nothing was sent." The file is not sent.
-3. **File chosen.** The page shows the file name, size and target slot ("will install to app1") and the 12 V reading. Buttons: **Update** and **Cancel**. Cancel clears the file and returns to Maintenance. Update is disabled while 12 V is below 12.5 V.
+3. **File chosen.** The page shows the file name, size and target slot ("will install to app1") and the 12 V reading. Buttons: **Update** and **Cancel**. Cancel clears the file and returns to Maintenance. Update is disabled while 12 V is below the update minimum (12.5 V, `kOtaMinBatteryV`, D-137).
 4. **Confirm.** Update opens the confirm page: "Install version X to appN? The cooler is switched off during the install. The device reboots when it is done." Buttons: **Install** and **Back**. Back returns to Maintenance with the file still chosen.
 5. **Install, device checks.** The device repeats the 12 V check and the header and size checks at upload start, before any flash write. A failure returns to Maintenance with the reason, for example "Battery 12.1 V. Updates need 12.5 V or more. Nothing was changed." No progress is shown.
 6. **Upload.** Progress shows percentage and bytes sent. Cancel is not offered during the upload. Closing the browser or losing the AP connection aborts the write. The partial image is discarded, the running firmware is unchanged, and the cooler is switched back on under normal control.
-7. **Success.** "Installed version X to appN. The cooler reboots into the new firmware in 5 seconds. Reconnect to the AP after the reboot." The device reboots after 5 s (`kOtaRebootDelayMs`, D-136). The cooler starts OFF and follows normal startup (16.3 step 5).
+7. **Success.** "Update installed" page, styled like the other screens, with a countdown: "The cooler reboots into the new firmware in N seconds. After the reboot, wait about 30 seconds, then press the AP button and log in again." The device reboots 3 s after the 20 s countdown ends (`kOtaRebootDelayMs` + `kOtaRebootMarginMs`, D-138), so the phone's page reaches 0 before the cooler restarts. The cooler starts OFF and follows normal startup (16.3 step 5).
 8. **After reboot.** Maintenance shows "Installed, verifying", then "Verified" or "Pending verification" (16.3 steps 6 and 7).
 9. **Upload failure** (device rejects, or the transfer breaks). "Upload failed: [reason]. Nothing was changed." Maintenance is shown again.
 

@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -568,14 +569,14 @@ Portal::Portal(app::Live& live, ap_session::Session& session, settings::IKeyValu
   };
   ota.loggedIn = [this] { return session_.loggedIn(); };
   ota.touch = [this] { onRequest(); };
-  ota.batteryV = [this] {
-    return live_.voltsValid ? live_.volts : std::numeric_limits<float>::quiet_NaN();
-  };
+  ota.batteryV = [this] { return batteryWindow_.mean(); };
   ota.coolerOff = [] { board_io::setCooler(false); };
   ota.feedWatchdog = [] { board_io::feedWatchdog(); };
   ota.scheduleReboot = [this](uint32_t delayMs) {
+    // Current time, not nowMs_: the Update write blocks the loop, so nowMs_ can be several seconds old.
     rebootPending_ = true;
-    rebootAtMs_ = nowMs_ + delayMs;
+    rebootAtMs_ = millis() + delayMs;
+    Serial.printf("Reboot: scheduled in %u ms, AP held open until then\n", static_cast<unsigned>(delayMs));
   };
   ota_portal::attach(server_, ota);
   server_.on("/temp", HTTP_GET, [this] {
@@ -711,11 +712,25 @@ void Portal::service(uint32_t nowMs) {
     session_.close();
   }
   if (rebootPending_ && static_cast<int32_t>(nowMs - rebootAtMs_) >= 0) {
+    Serial.println("Reboot: restarting now");
     ESP.restart();
   }
 
+  if (static_cast<int32_t>(nowMs - batterySampleAtMs_) >= 0) {
+    batterySampleAtMs_ = nowMs + cfg::kOtaBatterySampleMs;
+    batteryWindow_.push(live_.voltsValid ? live_.volts : NAN);
+  }
+
   // Clients joining or leaving count as activity; the last one leaving closes the AP.
-  if (running_) session_.setStationCount(WiFi.softAPgetStationNum(), nowMs);
+  // While a reboot is pending the AP stays up so the reboot page can be read.
+  if (running_) {
+    const uint8_t stations = WiFi.softAPgetStationNum();
+    if (stations != apStationsShown_) {
+      apStationsShown_ = stations;
+      Serial.printf("AP: stations %u\n", static_cast<unsigned>(stations));
+    }
+    if (!rebootPending_) session_.setStationCount(stations, nowMs);
+  }
 
   if (session_.isOpen() && !running_) {
     start();

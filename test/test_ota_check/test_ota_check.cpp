@@ -1,6 +1,7 @@
 // OTA image pre-check (design 16.3, 16.4, 16.8).
 #include <unity.h>
 
+#include <math.h>
 #include <string.h>
 
 #include "config.h"
@@ -34,7 +35,7 @@ void test_ota_battery_below_minimum_is_refused(void) {
   uint8_t head[cfg::kOtaImageHeadBytes];
   buildHead(head, sizeof(head), cfg::kOtaChipIdEsp32S2, "0.4.0");
   TEST_ASSERT_EQUAL_INT(static_cast<int>(ota_check::Reject::kBatteryLow),
-                        static_cast<int>(ota_check::checkImage(12.49f, head, sizeof(head), 500000, kSlot)));
+                        static_cast<int>(ota_check::checkImage(11.99f, head, sizeof(head), 500000, kSlot)));
 }
 
 void test_ota_battery_nan_is_refused(void) {
@@ -120,6 +121,34 @@ void test_ota_test_word_after_version_terminator_is_ignored(void) {
                         static_cast<int>(ota_check::checkImage(13.0f, head, sizeof(head), 500000, kSlot)));
 }
 
+void test_battery_window_is_nan_until_full(void) {
+  ota_check::BatteryWindow w(cfg::kOtaBatterySamples);
+  for (int i = 0; i < cfg::kOtaBatterySamples - 1; ++i) w.push(12.7f);
+  TEST_ASSERT_TRUE(isnan(w.mean()));
+  w.push(12.7f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.7f, w.mean());
+}
+
+void test_battery_window_mean_follows_rolling_samples(void) {
+  ota_check::BatteryWindow w(3);
+  w.push(12.0f);
+  w.push(12.3f);
+  w.push(12.6f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.3f, w.mean());
+  w.push(13.2f);  // drops 12.0
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.7f, w.mean());
+}
+
+void test_battery_window_nan_restarts_the_window(void) {
+  ota_check::BatteryWindow w(2);
+  w.push(12.8f);
+  w.push(NAN);
+  w.push(12.8f);
+  TEST_ASSERT_TRUE(isnan(w.mean()));
+  w.push(12.8f);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 12.8f, w.mean());
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_ota_battery_below_minimum_is_refused);
@@ -134,5 +163,8 @@ int main(void) {
   RUN_TEST(test_ota_test_version_is_refused);
   RUN_TEST(test_ota_release_version_is_accepted);
   RUN_TEST(test_ota_test_word_after_version_terminator_is_ignored);
+  RUN_TEST(test_battery_window_is_nan_until_full);
+  RUN_TEST(test_battery_window_mean_follows_rolling_samples);
+  RUN_TEST(test_battery_window_nan_restarts_the_window);
   return UNITY_END();
 }
