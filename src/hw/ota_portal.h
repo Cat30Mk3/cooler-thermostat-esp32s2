@@ -24,8 +24,8 @@ void attach(WebServer& server, const Hooks& hooks);
 void noteBootAfterUpdate();
 bool bootAfterUpdate();
 
-// Build ID ("hash|stamp") of the last image installed by OTA, read from NVS by the caller.
-// Empty or unset means no OTA record, so the page reports USB.
-void setLastOtaBuild(const char* buildId);
+// Install records for slot app0 and app1 ("hash|stamp" each), read from NVS by the caller.
+// An empty record means that slot was not installed by OTA, so its row reads USB.
+void setInstallRecords(const char* app0, const char* app1);
 
 }  // namespace ota_portal

@@ -21,6 +21,9 @@ struct BuildMarker {
 // present, non-empty and within their caps.
 bool parseBuildMarker(const char* text, size_t len, BuildMarker& out);
 
+// True when a stored install record equals the build ID ("hash|stamp"). An empty record never matches.
+bool recordMatches(const char* record, const char* buildId);
+
 enum class Reject : uint8_t {
   kNone,
   kBatteryLow,  // 12 V below the minimum for an update (16.3 step 3)

@@ -182,8 +182,29 @@ void test_build_marker_rejects_overlong_field(void) {
   TEST_ASSERT_FALSE(ota_check::parseBuildMarker(text, strlen(text), m));
 }
 
+void test_record_matches_same_build_id(void) {
+  TEST_ASSERT_TRUE(ota_check::recordMatches("6295203|2026-11-16 11:08:05", "6295203|2026-11-16 11:08:05"));
+}
+
+void test_record_differs_on_stamp(void) {
+  TEST_ASSERT_FALSE(ota_check::recordMatches("6295203|2026-11-16 11:06:00", "6295203|2026-11-16 11:08:05"));
+}
+
+void test_record_differs_on_hash(void) {
+  TEST_ASSERT_FALSE(ota_check::recordMatches("b816503|2026-11-16 11:08:05", "6295203|2026-11-16 11:08:05"));
+}
+
+void test_empty_record_never_matches(void) {
+  TEST_ASSERT_FALSE(ota_check::recordMatches("", "6295203|2026-11-16 11:08:05"));
+  TEST_ASSERT_FALSE(ota_check::recordMatches(nullptr, "6295203|2026-11-16 11:08:05"));
+}
+
 int main(void) {
   UNITY_BEGIN();
+  RUN_TEST(test_record_matches_same_build_id);
+  RUN_TEST(test_record_differs_on_stamp);
+  RUN_TEST(test_record_differs_on_hash);
+  RUN_TEST(test_empty_record_never_matches);
   RUN_TEST(test_ota_battery_below_minimum_is_refused);
   RUN_TEST(test_ota_battery_nan_is_refused);
   RUN_TEST(test_ota_battery_at_minimum_is_accepted);

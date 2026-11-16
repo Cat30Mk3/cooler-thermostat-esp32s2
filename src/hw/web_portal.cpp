@@ -61,12 +61,11 @@ constexpr char kMenuTemplate[] = R"HTML(<!doctype html><html><head><meta charset
 %s
 </div></div></body></html>)HTML";
 
-// About page. %s fields: project name, firmware version, last build, project link (raw HTML).
+// About page. %s fields: project name, firmware version, project link (raw HTML).
 constexpr char kAboutTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler About</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;vertical-align:top;}td:first-child{font-weight:bold;color:#555;width:40%%;}a{word-break:break-all;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}</style></head><body><div class='c'><h1>Cooler About</h1><div class='bdy'>
 <table>
 <tr><td>Project</td><td>%s</td></tr>
 <tr><td>Firmware version</td><td>%s</td></tr>
-<tr><td>Last build</td><td>%s</td></tr>
 <tr><td>Project link</td><td>%s</td></tr>
 </table>
 <button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
@@ -1515,18 +1514,14 @@ void Portal::menuPage() {
   sendPage(g_menuHtml);
 }
 
-// About page. The build stamp is the compile time of this file, so it changes when this file is rebuilt.
 void Portal::aboutPage() {
-  char build[32];
-  snprintf(build, sizeof(build), "%s %s", __DATE__, __TIME__);
   char link[256];
   if (cfg::kProjectUrl[0] == '\0') {
     snprintf(link, sizeof(link), "not set");
   } else {
     snprintf(link, sizeof(link), "<a href='%s'>%s</a>", cfg::kProjectUrl, cfg::kProjectUrl);
   }
-  if (snprintf(g_aboutHtml, sizeof(g_aboutHtml), kAboutTemplate, cfg::kProjectName, cfg::kFwVersion, build,
-               link) >= static_cast<int>(sizeof(g_aboutHtml))) {
+  if (snprintf(g_aboutHtml, sizeof(g_aboutHtml),   kAboutTemplate, cfg::kProjectName, cfg::kFwVersion, link) >= static_cast<int>(sizeof(g_aboutHtml))) {
     sendText(500, "about buffer too small");
     return;
   }

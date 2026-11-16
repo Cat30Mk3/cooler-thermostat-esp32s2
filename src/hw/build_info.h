@@ -27,6 +27,9 @@ const char* buildStamp();  // local build time, "YYYY-MM-DD HH:MM"
 // Writes "hash|stamp" for the running build. Returns false if it does not fit.
 bool formatBuildId(char* out, size_t cap);
 
+// Index of an OTA app partition label ("app0" is 0, "app1" is 1), used to key the install records. -1 for any other label.
+int otaSlotIndex(const char* label);
+
 // Reads the other OTA slot once at boot. feedWatchdog is called between chunks.
 void scanOtherSlot(void (*feedWatchdog)());
 const SlotInfo& otherSlot();

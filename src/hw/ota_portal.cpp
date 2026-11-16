@@ -32,11 +32,13 @@ constexpr char kMaintenanceTemplate[] = R"HTML(<!doctype html><html><head><meta 
 <button type='button' class='btn bk' id='c'>Cancel</button>
 <button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </form>
+<button type='button' class='btn bn' id='rb' onclick='location.href="/ota/rollback"'>Roll back to Standby</button>
 </div></div>
 <script>
 var SLOT=%u;
 var BATT=%s;
 var MINV=%.1f;
+var HASTARGET=%u;
 var f=document.getElementById('f'),m=document.getElementById('m'),u=document.getElementById('u'),fm=document.getElementById('fm');
 var ok=false;
 function show(t,good){m.textContent=t;m.className='msg '+(good?'ok':'bad');}
@@ -47,6 +49,8 @@ if(!batOk){
   f.disabled=true;
   setOk(false,BATT===null?'12 V reading is not available. File pick and Update are disabled. Check the battery, then reload this page.':'12 V is '+BATT.toFixed(2)+' V, below the '+MINV.toFixed(1)+' V minimum. File pick and Update are disabled. Charge the battery, then reload this page.');
 }
+var rb=document.getElementById('rb');
+rb.disabled=!(HASTARGET===1&&batOk);
 document.getElementById('c').addEventListener('click',function(){
   f.value='';
   document.getElementById('sz').textContent='none chosen';
@@ -76,8 +80,29 @@ fm.addEventListener('submit',function(e){
 </script>
 </body></html>)HTML";
 
+// %s info table, %s 12 V as JavaScript, %.1f minimum volts, %u rollback allowed (0 or 1).
+constexpr char kRollbackTemplate[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Rollback</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}p{color:#555;font-size:.9em;}.btn{display:block;width:100%%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;box-sizing:border-box;}.btn:disabled{opacity:.5;cursor:default;}.bn{background:#1fa3ec;}.bk{background:#888;}.msg{border:1px solid #ccc;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;background:#f5f5f5;}table{width:100%%;border-collapse:collapse;font-size:.9em;}th,td{text-align:left;padding:3px 4px;border-bottom:1px solid #ddd;}</style></head><body><div class='c'><h1>Cooler Rollback</h1><div class='bdy'>
+<p>Rollback makes the Standby image the running firmware. The running image becomes Standby, so you can return to it from this page. Settings, energy totals and the log are kept.</p>
+<div class='msg'>%s</div>
+<div class='msg'>12 V: <span id='bv'></span>.</div>
+<form method='POST' action='/ota/rollback/do'>
+<button type='submit' class='btn bn' id='rb'>Roll back</button>
+</form>
+<button type='button' class='btn bk' onclick='location.href="/maintenance"'>Back</button>
+</div></div>
+<script>
+var BATT=%s;
+var MINV=%.1f;
+var HASTARGET=%u;
+var batOk=BATT!==null&&BATT>=MINV;
+document.getElementById('bv').textContent=(BATT===null?'not available':BATT.toFixed(2)+' V')+' (rollback minimum '+MINV.toFixed(1)+' V)';
+document.getElementById('rb').disabled=!(HASTARGET===1&&batOk);
+</script>
+</body></html>)HTML";
+
 // Built once per request into static storage, not on the stack (the loop task stack is small).
-char g_maintenanceHtml[6144];
+char g_maintenanceHtml[7168];
+char g_rollbackHtml[2560];
 char g_resultHtml[1536];
 
 // Function-local so attach() works when called during static construction (Portal is a global).
@@ -286,6 +311,31 @@ void onUploadChunk(WebServer& server) {
   }
 }
 
+// Success page with a countdown to the reboot. what names the firmware the cooler boots into.
+void sendCountdownPage(WebServer& server, const char* title, const char* heading, const char* what) {
+  const unsigned secs = static_cast<unsigned>(cfg::kOtaRebootDelayMs / 1000);
+  snprintf(g_resultHtml, sizeof(g_resultHtml),
+           "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+           "<title>%s</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}"
+           ".c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}"
+           "h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}"
+           ".bdy{padding:10px 14px;color:#555;}</style></head><body><div class='c'><h1>%s</h1>"
+           "<div class='bdy'><p>The cooler reboots into the %s in <b id='s'>%u</b> seconds.</p>"
+           "<p>After the reboot, wait about 30 seconds, then press the AP button and log in again.</p></div></div>"
+           "<script>var s=%u;setInterval(function(){if(s>0){s--;document.getElementById('s').textContent=s;}},1000);</script>"
+           "</body></html>",
+           title, heading, what, secs, secs);
+  server.send(200, "text/html", g_resultHtml);
+}
+
+void sendRollbackError(WebServer& server, int code, const char* msg) {
+  snprintf(g_resultHtml, sizeof(g_resultHtml),
+           "<!doctype html><html><body style='font-family:sans-serif'><h2>Rollback not done</h2><p>%s</p>"
+           "<p><a href='/maintenance'>Back to Maintenance</a></p></body></html>",
+           msg);
+  server.send(code, "text/html", g_resultHtml);
+}
+
 void onUploadDone(WebServer& server) {
   if (!g_up.authorised) {
     server.send(403, "text/plain", "Session ended. Reconnect to the AP and log in again.");
@@ -300,84 +350,141 @@ void onUploadDone(WebServer& server) {
     return;
   }
   server.sendHeader("Connection", "close");
-  const unsigned secs = static_cast<unsigned>(cfg::kOtaRebootDelayMs / 1000);
-  snprintf(g_resultHtml, sizeof(g_resultHtml),
-           "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-           "<title>Cooler Update</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}"
-           ".c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}"
-           "h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}"
-           ".bdy{padding:10px 14px;color:#555;}</style></head><body><div class='c'><h1>Update installed</h1>"
-           "<div class='bdy'><p>The cooler reboots into the new firmware in <b id='s'>%u</b> seconds.</p>"
-           "<p>After the reboot, wait about 30 seconds, then press the AP button and log in again.</p></div></div>"
-           "<script>var s=%u;setInterval(function(){if(s>0){s--;document.getElementById('s').textContent=s;}},1000);</script>"
-           "</body></html>",
-           secs, secs);
-  server.send(200, "text/html", g_resultHtml);
+  sendCountdownPage(server, "Cooler Update", "Update installed", "new firmware");
   hooksStore().scheduleReboot(cfg::kOtaRebootDelayMs + cfg::kOtaRebootMarginMs);
 }
 
 const char* labelOf(const esp_partition_t* p) { return p ? p->label : "unknown"; }
 
-// Last OTA install, as "hash|stamp" from NVS (set by main at boot). Empty when there is no record.
-char g_lastOtaBuild[cfg::kBuildIdCap + 1] = "";
+// Install records per slot ("hash|stamp", empty when the slot has none), set by main at boot.
+char g_record[2][cfg::kBuildIdCap + 1] = {};
 
-// "OTA" only when the record matches the running build; otherwise "USB" (also when there is no record).
-const char* lastMethod() {
-  char running[cfg::kBuildIdCap + 1];
-  if (g_lastOtaBuild[0] != '\0' && build_info::formatBuildId(running, sizeof(running)) &&
-      strcmp(running, g_lastOtaBuild) == 0) {
-    return "OTA";
+// "OTA" when the slot's record equals the build ID of the image in it; otherwise "USB".
+const char* installedMethod(int slot, const char* buildId) {
+  if (slot < 0 || slot > 1) return "USB";
+  return ota_check::recordMatches(g_record[slot], buildId) ? "OTA" : "USB";
+}
+
+// The standby slot is a rollback target when it holds any valid image, including one without build info.
+bool hasRollbackTarget() {
+  const build_info::SlotState s = build_info::otherSlot().state;
+  return s == build_info::SlotState::kKnown || s == build_info::SlotState::kNoMarker;
+}
+
+// 12 V reading as JavaScript: a number, or null when not valid.
+void formatBatteryJs(char* out, size_t cap) {
+  const float volts = hooksStore().batteryV();
+  if (isnan(volts)) {
+    snprintf(out, cap, "null");
+  } else {
+    snprintf(out, cap, "%.2f", static_cast<double>(volts));
   }
-  return "USB";
 }
 
 void formatOtherRow(const build_info::SlotInfo& s, char* out, size_t cap) {
   switch (s.state) {
-    case build_info::SlotState::kKnown:
-      snprintf(out, cap, "<tr><td>%s (Standby)</td><td>%s</td><td>%s</td><td>%s</td></tr>", s.label,
-               s.marker.version, s.marker.hash, s.marker.stamp);
+    case build_info::SlotState::kKnown: {
+      char id[cfg::kBuildIdCap + 1];
+      snprintf(id, sizeof(id), "%s|%s", s.marker.hash, s.marker.stamp);
+      snprintf(out, cap, "<tr><td>%s (Standby)</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>", s.label,
+               s.marker.version, s.marker.hash, s.marker.stamp,
+               installedMethod(build_info::otaSlotIndex(s.label), id));
       break;
+    }
     case build_info::SlotState::kNoMarker:
-      snprintf(out, cap, "<tr><td>%s (Standby)</td><td colspan='3'>image without build info</td></tr>", s.label);
+      snprintf(out, cap, "<tr><td>%s (Standby)</td><td colspan='4'>image without build info</td></tr>", s.label);
       break;
     case build_info::SlotState::kNoImage:
-      snprintf(out, cap, "<tr><td>%s (Standby)</td><td colspan='3'>no valid image</td></tr>", s.label);
+      snprintf(out, cap, "<tr><td>%s (Standby)</td><td colspan='4'>no valid image</td></tr>", s.label);
       break;
   }
 }
 
-// Info block: a table of the running and other slot, then the method used for the last install.
+// Info block: one row per slot. Installed is OTA only when that slot's record matches the image in it.
 void formatInfo(char* out, size_t cap) {
-  char runRow[160];
-  char otherRow[160];
-  snprintf(runRow, sizeof(runRow), "<tr><td>%s (running)</td><td>%s</td><td>%s</td><td>%s</td></tr>",
-           labelOf(esp_ota_get_running_partition()), cfg::kFwVersion, build_info::gitHash(),
-           build_info::buildStamp());
+  char runId[cfg::kBuildIdCap + 1];
+  build_info::formatBuildId(runId, sizeof(runId));
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  char runRow[200];
+  snprintf(runRow, sizeof(runRow), "<tr><td>%s (running)</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",
+           labelOf(running), cfg::kFwVersion, build_info::gitHash(), build_info::buildStamp(),
+           installedMethod(build_info::otaSlotIndex(labelOf(running)), runId));
+  char otherRow[200];
   formatOtherRow(build_info::otherSlot(), otherRow, sizeof(otherRow));
   snprintf(out, cap,
-           "<table><tr><th>Slot</th><th>Version</th><th>Git</th><th>Built</th></tr>%s%s</table>"
-           "Last update: %s.",
-           runRow, otherRow, lastMethod());
+           "<table><tr><th>Slot</th><th>Version</th><th>Git</th><th>Built</th><th>Installed</th></tr>%s%s</table>",
+           runRow, otherRow);
 }
 
 void sendMaintenance(WebServer& server) {
-  const float volts = hooksStore().batteryV();
   char battJs[12];
-  if (isnan(volts)) {
-    snprintf(battJs, sizeof(battJs), "null");
-  } else {
-    snprintf(battJs, sizeof(battJs), "%.2f", static_cast<double>(volts));
-  }
-  char infoHtml[640];
+  formatBatteryJs(battJs, sizeof(battJs));
+  char infoHtml[768];
   formatInfo(infoHtml, sizeof(infoHtml));
   const unsigned slot = static_cast<unsigned>(cfg::kOtaSlotBytes);
+  const unsigned hasTarget = hasRollbackTarget() ? 1u : 0u;
   if (snprintf(g_maintenanceHtml, sizeof(g_maintenanceHtml), kMaintenanceTemplate, infoHtml, slot, battJs,
-               static_cast<double>(cfg::kOtaMinBatteryV)) >= static_cast<int>(sizeof(g_maintenanceHtml))) {
+               static_cast<double>(cfg::kOtaMinBatteryV), hasTarget) >= static_cast<int>(sizeof(g_maintenanceHtml))) {
     server.send(500, "text/plain", "maintenance buffer too small");
     return;
   }
   server.sendHeader("Connection", "close");
   server.send(200, "text/html", g_maintenanceHtml);
+}
+
+// Confirm page: the Standby image details, then the Roll back button (enabled only with a target and enough 12 V).
+void sendRollbackConfirm(WebServer& server) {
+  char table[512];
+  if (hasRollbackTarget()) {
+    char row[320];
+    formatOtherRow(build_info::otherSlot(), row, sizeof(row));
+    snprintf(table, sizeof(table),
+             "<table><tr><th>Slot</th><th>Version</th><th>Git</th><th>Built</th><th>Installed</th></tr>%s</table>",
+             row);
+  } else {
+    snprintf(table, sizeof(table), "<p>No rollback target: the Standby slot has no valid image.</p>");
+  }
+  char battJs[12];
+  formatBatteryJs(battJs, sizeof(battJs));
+  if (snprintf(g_rollbackHtml, sizeof(g_rollbackHtml), kRollbackTemplate, table, battJs,
+               static_cast<double>(cfg::kOtaMinBatteryV), hasRollbackTarget() ? 1u : 0u) >=
+      static_cast<int>(sizeof(g_rollbackHtml))) {
+    server.send(500, "text/plain", "rollback buffer too small");
+    return;
+  }
+  server.sendHeader("Connection", "close");
+  server.send(200, "text/html", g_rollbackHtml);
+}
+
+// Selects the Standby slot as the boot image, then reboots. No image is rewritten and no settings change.
+void doRollback(WebServer& server) {
+  hooksStore().touch();
+  if (!hooksStore().loggedIn()) {
+    server.send(403, "text/plain", "Session ended. Reconnect to the AP and log in again.");
+    return;
+  }
+  if (!hasRollbackTarget()) {
+    sendRollbackError(server, 400, "There is no rollback target. Nothing was changed.");
+    return;
+  }
+  if (!(hooksStore().batteryV() >= cfg::kOtaMinBatteryV)) {
+    sendRollbackError(server, 400, "The 12 V supply is below the minimum. Charge the battery and try again. Nothing was changed.");
+    return;
+  }
+  const esp_partition_t* target =
+      esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_ANY, build_info::otherSlot().label);
+  if (target == nullptr || esp_ota_set_boot_partition(target) != ESP_OK) {
+    Serial.println("Rollback: could not set the boot partition; nothing changed");
+    sendRollbackError(server, 500, "The Standby image could not be selected. Nothing was changed.");
+    return;
+  }
+  // Same as an upload: the cooler stays off while the device reboots (D-132).
+  hooksStore().coolerOff();
+  const unsigned rebootMs = cfg::kOtaRebootDelayMs + cfg::kOtaRebootMarginMs;
+  Serial.printf("Rollback: boot set to %s, rebooting in %u ms\n", target->label, rebootMs);
+  server.sendHeader("Connection", "close");
+  sendCountdownPage(server, "Cooler Rollback", "Rollback started", "Standby firmware");
+  hooksStore().scheduleReboot(rebootMs);
 }
 
 }  // namespace
@@ -387,6 +494,10 @@ void attach(WebServer& server, const Hooks& hooks) {
   server.on("/maintenance", HTTP_GET, [&server] {
     if (hooksStore().gate()) sendMaintenance(server);
   });
+  server.on("/ota/rollback", HTTP_GET, [&server] {
+    if (hooksStore().gate()) sendRollbackConfirm(server);
+  });
+  server.on("/ota/rollback/do", HTTP_POST, [&server] { doRollback(server); });
   // Sent when the file picker is clicked, so an idle Maintenance page does not expire before Update.
   server.on("/ota/keepalive", HTTP_GET, [&server] {
     hooksStore().touch();
@@ -408,8 +519,9 @@ void noteBootAfterUpdate() {
 
 bool bootAfterUpdate() { return g_bootAfterUpdate; }
 
-void setLastOtaBuild(const char* buildId) {
-  snprintf(g_lastOtaBuild, sizeof(g_lastOtaBuild), "%s", buildId ? buildId : "");
+void setInstallRecords(const char* app0, const char* app1) {
+  snprintf(g_record[0], sizeof(g_record[0]), "%s", app0 ? app0 : "");
+  snprintf(g_record[1], sizeof(g_record[1]), "%s", app1 ? app1 : "");
 }
 
 }  // namespace ota_portal

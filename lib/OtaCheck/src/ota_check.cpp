@@ -1,6 +1,7 @@
 #include "ota_check.h"
 
 #include <math.h>
+#include <string.h>
 
 #include "config.h"
 
@@ -93,6 +94,11 @@ bool parseBuildMarker(const char* text, size_t len, BuildMarker& out) {
   for (size_t i = 0; i < lens[2]; ++i) out.stamp[i] = fields[2][i];
   out.stamp[lens[2]] = '\0';
   return true;
+}
+
+bool recordMatches(const char* record, const char* buildId) {
+  if (record == nullptr || buildId == nullptr || record[0] == '\0') return false;
+  return strcmp(record, buildId) == 0;
 }
 
 }  // namespace ota_check

@@ -794,7 +794,7 @@ Each firmware image must fit in 1.69 MB. The Phase 1 build reports the size agai
 4. The image is written to the inactive slot. The cooler is held OFF during the write (decided, D-132, which replaces the keep-controlling choice in D-129). The OFF state is the safe default, and the write takes under a minute against the enclosure's thermal time constant. The upload callback feeds the watchdog on every chunk.
 5. The image is verified and the boot selector is switched to the new slot. The device reboots. On reboot the cooler starts OFF (section 1) and then follows the normal startup.
 6. The new firmware starts in the "pending verify" state. `setup()` marks the image valid once it completes (D-135). There is no sensor or control health gate and no timed rollback (D-134 is superseded). Automatic rollback therefore covers only a build that cannot finish `setup()`: a crash, a boot loop, or a watchdog reset during boot. Rollback needs the bootloader rollback option, which is enabled in the build (section 15, item 10).
-7. The Maintenance page shows a table with the running and other slot (version, git short hash, build time, slot) and "Last update: OTA or USB" (D-140). A "pending verification" or "verified" line is not implemented yet and is an open question. Because the image is marked valid at the end of `setup()`, a pending state is not visible in normal use.
+7. The Maintenance page shows a table with the running and other slot (version, git short hash, build time, slot) and an Installed column per row, OTA or USB (D-140, D-141). A "pending verification" or "verified" line is not implemented yet and is an open question. Because the image is marked valid at the end of `setup()`, a pending state is not visible in normal use.
 
 ### 16.4 Failure cases
 
@@ -849,13 +849,38 @@ Entry: Menu > Maintenance (AP open and logged in). The page shows the firmware v
 4. **Confirm.** Update opens the confirm page: "Install version X to appN? The cooler is switched off during the install. The device reboots when it is done." Buttons: **Install** and **Back**. Back returns to Maintenance with the file still chosen.
 5. **Install, device checks.** The device repeats the 12 V check and the header and size checks at upload start, before any flash write. A failure returns to Maintenance with the reason, for example "Battery 12.1 V. Updates need 12.5 V or more. Nothing was changed." No progress is shown.
 6. **Upload.** Progress shows percentage and bytes sent. Cancel is not offered during the upload. Closing the browser or losing the AP connection aborts the write. The partial image is discarded, the running firmware is unchanged, and the cooler is switched back on under normal control.
-7. **Success.** "Update installed" page, styled like the other screens, with a countdown: "The cooler reboots into the new firmware in N seconds. After the reboot, wait about 30 seconds, then press the AP button and log in again." The device reboots 3 s after the 20 s countdown ends (`kOtaRebootDelayMs` + `kOtaRebootMarginMs`, D-138), so the phone's page reaches 0 before the cooler restarts. The cooler starts OFF and follows normal startup (16.3 step 5).
+7. **Success.** "Update installed" page, styled like the other screens, with a countdown: "The cooler reboots into the new firmware in N seconds. After the reboot, wait about 30 seconds, then press the AP button and log in again." The device reboots 3 s after the 10 s countdown ends (`kOtaRebootDelayMs` + `kOtaRebootMarginMs`, D-138, D-141), so the phone's page reaches 0 before the cooler restarts. The cooler starts OFF and follows normal startup (16.3 step 5).
 8. **After reboot.** Maintenance shows "Installed, verifying", then "Verified" or "Pending verification" (16.3 steps 6 and 7).
 9. **Upload failure** (device rejects, or the transfer breaks). "Upload failed: [reason]. Nothing was changed." Maintenance is shown again.
 
 Open for implementation: step 2 needs a small script on the Maintenance page to read the first bytes of the chosen file in the browser. The device check in step 5 remains as the backstop.
 
-Manual rollback to the previous slot is the second part of this phase, after Update is verified on hardware (D-130).
+Manual rollback to the previous slot is the second part of this phase, after Update is verified on hardware (D-130). Its design is in 16.11.
+
+### 16.11 Rollback and install record (approved; step 2 built, not yet verified on hardware)
+
+**Install record.** The single `ota_build` NVS key becomes one key per slot: `ota_app0` and `ota_app1`. Each holds the build ID (`hash|stamp`) of the image last installed by OTA into that slot. The record is written at the first boot after an OTA install (the existing point in `setup()`), keyed by the running partition label.
+
+**Install method.** A slot's method is OTA when its record equals the build ID of the image in that slot, otherwise USB. The label describes how the image now on the device was installed, not the last action. A rollback therefore does not add a third method, and rolling back to an OTA-installed image still reads OTA.
+
+**Migration.** The legacy `ota_build` key is read once at boot. If it matches the running build, it is copied to the running slot's key. Without this, the first boot after the change would show USB for an OTA-installed image.
+
+**Rollback target.** The Standby slot.
+- Available when the Standby slot holds a valid image (a marker, or an image without build info). Disabled with "No rollback target" when the slot holds no valid image.
+- The target row shows version, git short hash, build time, slot and install method, the same fields as the running row.
+
+**Rollback flow.**
+1. Maintenance shows a **Roll back to Standby** button. It is enabled when a target exists and 12 V is at or above `kOtaMinBatteryV` (12.5 V, D-137).
+2. Confirm page: "Roll back to version X (hash, built time, slot)? The cooler switches off, the device reboots into it, and settings, energy totals and the log are kept." Buttons: **Roll back** and **Back**.
+3. Device checks before any change: 12 V gate, Standby holds a valid image, `esp_ota_set_boot_partition` returns ESP_OK. Any failure leaves the running firmware unchanged and shows the reason.
+4. The cooler is forced OFF (D-132). The success page uses the same countdown as Update (`kOtaRebootDelayMs`, now 10 s) and the same scheduled reboot.
+5. After reboot the target runs and follows normal startup (16.3 step 5). The previous image is now Standby, so a second rollback returns to the version just left.
+
+Rollback changes only the boot selector (`otadata`). No image is copied or rewritten. If the rolled-back image cannot finish `setup()`, the bootloader rolls back again (16.4).
+
+**About page (same step).** Remove the "Last build" line and keep the version line, as requested. Done only after Maintenance is verified on hardware.
+
+**Open points to verify on hardware.** `esp_ota_set_boot_partition` may refuse a target whose state is invalid or aborted. A slot written by USB has no state record, so the rollback check must be tested with a USB-flashed Standby image.
 
 ---
 

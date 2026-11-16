@@ -152,9 +152,10 @@ constexpr uint32_t kOtaAppDescMagic = 0xABCD5432u;  // esp_app_desc_t magic word
 constexpr size_t kOtaAppDescVersionOffset = 16;   // version field offset inside esp_app_desc_t
 constexpr size_t kOtaAppDescVersionLen = 32;
 constexpr size_t kOtaAppDescBytes = kOtaAppDescVersionOffset + kOtaAppDescVersionLen;
-constexpr uint32_t kOtaRebootDelayMs = 20000;     // countdown shown on the success page after a successful Update
+constexpr uint32_t kOtaRebootDelayMs = 10000;     // countdown shown on the success page after a successful Update or rollback
 constexpr uint32_t kOtaRebootMarginMs = 3000;     // device waits this much longer, so the phone's countdown ends first
-constexpr const char* kOtaBuildNvsKey = "ota_build";  // build ID of the last image this device installed by OTA
+constexpr const char* kOtaRecordNvsKeys[2] = {"ota_app0", "ota_app1"};  // per slot: build ID of the image last installed by OTA into that slot (index = slot)
+constexpr const char* kOtaLegacyNvsKey = "ota_build";  // single record from step 1; read once to migrate to the running slot
 constexpr size_t kBuildIdCap = 48;                // "hash|stamp" text, see build_info::buildId
 constexpr size_t kBuildVersionCap = 16;           // version text, longest value 0.4.1-TEST
 constexpr size_t kBuildHashCap = 24;              // git short hash plus "-dirty"

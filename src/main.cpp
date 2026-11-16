@@ -22,6 +22,7 @@
 #include "hw/serial_cli.h"
 #include "hw/temp_sensor.h"
 #include "hw/web_portal.h"
+#include "ota_check.h"
 #include "scheduler.h"
 #include "settings.h"
 #include "timezone.h"
@@ -263,16 +264,35 @@ void setup() {
   // so it is read once here.
   build_info::scanOtherSlot(board_io::feedWatchdog);
 
-  // The image that boots after an OTA install records its own build ID. A USB flash never runs
-  // this code, so it leaves the record unchanged and the page reads it as USB.
+  // Install records are kept per slot: each slot holds the build ID of the image last installed into
+  // it by OTA. The image that boots after an OTA install writes its record. A USB flash never runs this
+  // code, so the record stays and the page reads USB.
   char buildId[cfg::kBuildIdCap + 1];
-  if (ota_portal::bootAfterUpdate() && g_live.settingsLoaded && build_info::formatBuildId(buildId, sizeof(buildId)) &&
-      !g_store.write(cfg::kOtaBuildNvsKey, buildId)) {
-    Serial.println("WARNING: OTA build record not saved");
+  const esp_partition_t* runningPart = esp_ota_get_running_partition();
+  const int runningSlot = runningPart ? build_info::otaSlotIndex(runningPart->label) : -1;
+  if (g_live.settingsLoaded && runningSlot >= 0 && build_info::formatBuildId(buildId, sizeof(buildId))) {
+    if (ota_portal::bootAfterUpdate()) {
+      if (!g_store.write(cfg::kOtaRecordNvsKeys[runningSlot], buildId)) {
+        Serial.println("WARNING: OTA build record not saved");
+      }
+    } else {
+      // One-time migration from the single record of step 1: it applies to the running slot only, and only
+      // when that slot has no record yet.
+      char slotRecord[cfg::kBuildIdCap + 1] = {};
+      char legacyRecord[cfg::kBuildIdCap + 1] = {};
+      g_store.read(cfg::kOtaRecordNvsKeys[runningSlot], slotRecord, sizeof(slotRecord));
+      if (slotRecord[0] == '\0' && g_store.read(cfg::kOtaLegacyNvsKey, legacyRecord, sizeof(legacyRecord)) &&
+          ota_check::recordMatches(legacyRecord, buildId) &&
+          !g_store.write(cfg::kOtaRecordNvsKeys[runningSlot], buildId)) {
+        Serial.println("WARNING: OTA build record not migrated");
+      }
+    }
   }
-  char otaRecord[cfg::kBuildIdCap + 1] = {};
-  if (g_live.settingsLoaded) g_store.read(cfg::kOtaBuildNvsKey, otaRecord, sizeof(otaRecord));
-  ota_portal::setLastOtaBuild(otaRecord);
+  char installRecords[2][cfg::kBuildIdCap + 1] = {};
+  if (g_live.settingsLoaded) {
+    for (int i = 0; i < 2; ++i) g_store.read(cfg::kOtaRecordNvsKeys[i], installRecords[i], sizeof(installRecords[i]));
+  }
+  ota_portal::setInstallRecords(installRecords[0], installRecords[1]);
 
   // Minute log (Phase 4). A reset by the task watchdog marks the first minute after boot (bit 2).
   g_minuteLog.begin(board_io::resetWasTaskWatchdog() ? static_cast<uint16_t>(1u << 2) : 0u);

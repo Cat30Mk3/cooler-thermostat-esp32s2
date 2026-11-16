@@ -82,6 +82,13 @@ bool formatBuildId(char* out, size_t cap) {
   return snprintf(out, cap, "%s|%s", BUILD_GIT_HASH, BUILD_STAMP) < static_cast<int>(cap);
 }
 
+int otaSlotIndex(const char* label) {
+  if (label == nullptr) return -1;
+  if (strcmp(label, "app0") == 0) return 0;
+  if (strcmp(label, "app1") == 0) return 1;
+  return -1;
+}
+
 void scanOtherSlot(void (*feedWatchdog)()) {
   // The linker drops unreferenced data (--gc-sections), which would leave the marker out of the
   // image. Referencing it here keeps it in flash so other slots can find it.
