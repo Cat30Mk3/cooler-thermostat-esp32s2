@@ -96,6 +96,8 @@ struct Session {
   size_t declared;
   size_t received;
   size_t headLen;
+  uint32_t startMs;
+  uint32_t writeMs;
   const char* target;
   char error[160];
   uint8_t head[cfg::kOtaImageHeadBytes];
@@ -109,6 +111,8 @@ struct Session {
     declared = 0;
     received = 0;
     headLen = 0;
+    startMs = 0;
+    writeMs = 0;
     target = "";
     error[0] = '\0';
   }
@@ -152,10 +156,14 @@ void fail(const char* msg) {
 
 bool writeBytes(const uint8_t* p, size_t n) {
   if (n == 0) return true;
+  const uint32_t t0 = millis();
   if (Update.write(const_cast<uint8_t*>(p), n) != n) {
     fail("Flash write failed. The old firmware is kept.");
     return false;
   }
+  const uint32_t dt = millis() - t0;
+  g_up.writeMs += dt;
+  if (cfg::kDiagTiming && dt > 500) Serial.printf("OTA: slow write %u ms (%u bytes)\n", static_cast<unsigned>(dt), static_cast<unsigned>(n));
   hooksStore().feedWatchdog();
   return true;
 }
@@ -171,7 +179,10 @@ bool ensureBegun() {
   hooksStore().feedWatchdog();
   const esp_partition_t* next = esp_ota_get_next_update_partition(nullptr);
   g_up.target = next ? next->label : "unknown";
-  if (!Update.begin(g_up.declared)) {
+  const uint32_t tBegin = millis();
+  const bool began = Update.begin(g_up.declared);
+  if (cfg::kDiagTiming) Serial.printf("OTA: Update.begin took %u ms\n", static_cast<unsigned>(millis() - tBegin));
+  if (!began) {
     fail("Could not open the update partition. Nothing was written.");
     return false;
   }
@@ -181,6 +192,7 @@ bool ensureBegun() {
 
 void startUpload(WebServer& server) {
   g_up.reset();
+  g_up.startMs = millis();
   // Touch before the login check, so an upload that starts from a live page is not refused by inactivity.
   hooksStore().touch();
   if (!hooksStore().loggedIn()) {
@@ -236,7 +248,13 @@ void finishUpload() {
     return;
   }
   // Update.end checks the image and sets the next boot partition. A failed end leaves the old firmware active.
+  const uint32_t tEnd = millis();
   const bool ok = Update.end(false);
+  if (cfg::kDiagTiming) {
+    Serial.printf("OTA: Update.end took %u ms\n", static_cast<unsigned>(millis() - tEnd));
+    Serial.printf("OTA: upload total %u ms, of which Update.write %u ms\n", static_cast<unsigned>(millis() - g_up.startMs),
+                  static_cast<unsigned>(g_up.writeMs));
+  }
   g_up.begun = false;
   if (!ok) {
     fail("Image verification failed. The old firmware is kept.");
