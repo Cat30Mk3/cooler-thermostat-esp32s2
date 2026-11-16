@@ -12,7 +12,7 @@ namespace cfg {
 #ifdef TEST_BUILD
 #define CT_FW_VERSION "0.4.1-TEST"
 #else
-#define CT_FW_VERSION "0.4.12"
+#define CT_FW_VERSION "0.4.13"
 #endif
 constexpr const char* kFwVersion = CT_FW_VERSION;
 constexpr const char* kProjectName = "Cooler Thermostat";

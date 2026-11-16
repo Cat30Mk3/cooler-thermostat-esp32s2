@@ -16,7 +16,7 @@ def git(*args):
 
 short_hash = git("rev-parse", "--short", "HEAD") or "nogit"
 dirty = "-dirty" if git("status", "--porcelain") else ""
-stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 gen_dir = os.path.join(env.subst("$BUILD_DIR"), "gen")
 os.makedirs(gen_dir, exist_ok=True)
