@@ -29,10 +29,10 @@ constexpr char kMaintenanceTemplate[] = R"HTML(<!doctype html><html><head><meta 
 <input type='file' id='f' name='firmware' accept='.bin,application/octet-stream'>
 <div class='msg' id='m'>No file chosen.</div>
 <button type='submit' class='btn bn' id='u' disabled>Update</button>
+<button type='button' class='btn bn' id='rb' onclick='location.href="/ota/rollback"'>Roll back to Standby</button>
 <button type='button' class='btn bk' id='c'>Cancel</button>
 <button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </form>
-<button type='button' class='btn bn' id='rb' onclick='location.href="/ota/rollback"'>Roll back to Standby</button>
 </div></div>
 <script>
 var SLOT=%u;
