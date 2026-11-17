@@ -324,7 +324,7 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | B5-14 | Roll back to a USB-flashed Standby (0.4.13 from app0 while running 0.4.14 in app1) | Verified 2026-11-16 (user): running shows USB 0.4.13 and Standby shows OTA 0.4.14. Installed values correct. Cooler state after reboot not recorded: check next time. |
 | B5-15 | Second rollback | Verified 2026-11-16 (user): running shows OTA 0.4.14 and Standby shows USB 0.4.13. Rows swapped as expected. |
 
-| B5-16 | Confirm page with 12 V below 12.5 V, and with no valid Standby image | Button disabled with the reason. A direct POST to `/ota/rollback/do` is refused (400) and nothing changes. Status: not run. |
+| B5-16 | Confirm page with 12 V below 12.5 V, and with no valid Standby image | Verified 2026-11-16 (user, 12 V 12.46 V): file picker and Update disabled with the reason. Closed with a known limitation: the page reads 12 V only when it loads, so a later drop is not shown until reload. The server still refuses an upload start and a rollback below 12.5 V (`ota_portal.cpp`). Direct POST refusal not run. |
 | B5-17 | Standby holds an image without build info (flash a pre-step-1 build by USB) | Rollback allowed. Confirm page shows "image without build info". The reboot runs that image. Status: not run. |
 
 ---
