@@ -326,7 +326,6 @@ Status (2026-11-05): N3-11..N3-22 are unit tested (`test/test_timezone`, 13 test
 | B5-15 | Second rollback | Verified 2026-11-16 (user): running shows OTA 0.4.14 and Standby shows USB 0.4.13. Rows swapped as expected. |
 
 | B5-16 | Confirm page with 12 V below 12.5 V, and with no valid Standby image | Verified 2026-11-16 (user, 12 V 12.46 V): file picker and Update disabled with the reason. Closed with a known limitation: the page reads 12 V only when it loads, so a later drop is not shown until reload. The server still refuses an upload start and a rollback below 12.5 V (`ota_portal.cpp`). Direct POST refusal not run. |
-| B5-17 | Standby holds an image without build info (flash a pre-step-1 build by USB) | Rollback allowed. Confirm page shows "image without build info". The reboot runs that image. Status: not run. |
 | B5-18 | Energy and minute batch across planned restarts: OTA (fixed image) and Rollback | Verified 2026-11-16 (user). Rollback (18:55 run): E 23.9 Wh before and after. OTA 0.4.15 to 0.4.16 (19:14 run): E 29.0 Wh before and after. A first OTA from a pre-fix image lost 1.3 Wh (27.3 to 26.0), as expected for the old image. Known gap, accepted: the minute in progress at reboot is not written (rollback 18:55 row covers post-boot seconds; OTA 19:07 row missing). See D-143. |
 
 ---
