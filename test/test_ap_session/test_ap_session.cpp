@@ -54,9 +54,9 @@ void test_client_extends_to_inactivity_limit(void) {
   TEST_ASSERT_FALSE(s.isOpen());
 }
 
-void test_default_inactivity_is_sixty_minutes(void) {
+void test_default_inactivity_is_ten_minutes(void) {
   Session s;
-  TEST_ASSERT_EQUAL_UINT32(60u * 60000u, s.inactivityMs());
+  TEST_ASSERT_EQUAL_UINT32(10u * 60000u, s.inactivityMs());
 }
 
 void test_configured_inactivity_is_used(void) {
@@ -191,7 +191,7 @@ int main(void) {
   RUN_TEST(test_no_client_closes_after_wait_time);
   RUN_TEST(test_button_while_open_does_not_restart_wait);
   RUN_TEST(test_client_extends_to_inactivity_limit);
-  RUN_TEST(test_default_inactivity_is_sixty_minutes);
+  RUN_TEST(test_default_inactivity_is_ten_minutes);
   RUN_TEST(test_configured_inactivity_is_used);
   RUN_TEST(test_request_resets_inactivity_timer);
   RUN_TEST(test_touch_while_closed_does_nothing);

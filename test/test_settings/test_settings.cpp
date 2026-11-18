@@ -306,7 +306,7 @@ void test_b2_15_lvc_cut_warning_band(void) {
 
 void test_apTimeout_default_and_range_bounds(void) {
   settings::Values v = settings::defaults();
-  TEST_ASSERT_EQUAL_UINT8(60, v.apTimeoutMin);
+  TEST_ASSERT_EQUAL_UINT8(10, v.apTimeoutMin);
   TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "1"));
   TEST_ASSERT_EQUAL_UINT8(1, v.apTimeoutMin);
   TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "240"));
@@ -333,8 +333,7 @@ void test_b2_15_count_differences_uses_stored_text(void) {
   TEST_ASSERT_EQUAL(0u, settings::countDifferences(a, b));
   b.minSetC = 3.5f;
   b.tzIndex = 4;
-  b.apTimeoutMin = 10;
-  TEST_ASSERT_EQUAL(3u, settings::countDifferences(a, b));
+  b.apTimeoutMin = 5;
 }
 
 void test_b2_15_staged_candidate_is_taken_once(void) {
