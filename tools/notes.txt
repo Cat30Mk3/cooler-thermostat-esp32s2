@@ -7,3 +7,6 @@
 //launching a new serial-logger in a new powershell window
  Start-Process powershell -WorkingDirectory "d:\Active_Projects\Microcontrollers\Projects\2026-10-02 - cooler thermostat - esp32s2\cooler thermostat - esp32s2"
  .\tools\start_logger.ps1 -Port COM7
+
+ //Nov 17 2026 notes
+ check teh reboot reason  for rollback and update and others??
