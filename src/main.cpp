@@ -219,6 +219,10 @@ void runLog(uint32_t nowMs) {
   r.deciWatts = static_cast<uint16_t>(scaled(g_live.volts * g_live.amps, 10.0f, 0, 65535));
   r.on = g_live.coolerOn;
   r.flags = minuteStatusFlags();
+  r.minCentiC = static_cast<int16_t>(scaled(g_live.settings.minSetC, 100.0f, -32767, 32767));
+  r.maxCentiC = static_cast<int16_t>(scaled(g_live.settings.maxSetC, 100.0f, -32767, 32767));
+  r.manualMode = g_live.settings.manualMode;
+  r.manualOn = g_live.settings.manualOn;
   g_minuteLog.addSecond(static_cast<uint32_t>(g_live.clockNow.unixtime()), r);
 }
 

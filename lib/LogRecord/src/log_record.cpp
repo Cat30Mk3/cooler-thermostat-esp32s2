@@ -42,16 +42,24 @@ uint16_t crc16(const uint8_t* data, size_t len) {
     return crc;
 }
 
-size_t batchLength(uint8_t count) {
+size_t batchLength(uint8_t count, uint8_t version) {
     if (count < 1 || count > kMaxSamples) {
         return 0;
     }
-    return kHeaderBytes + static_cast<size_t>(count) * kSampleBytes + kCrcBytes;
+    size_t sampleBytes = 0;
+    if (version == kVersion) {
+        sampleBytes = kSampleBytes;
+    } else if (version == kVersionV1) {
+        sampleBytes = kSampleBytesV1;
+    } else {
+        return 0;
+    }
+    return kHeaderBytes + static_cast<size_t>(count) * sampleBytes + kCrcBytes;
 }
 
 size_t encodeBatch(uint32_t firstEpoch, const Sample* samples, uint8_t count,
                    uint8_t* out, size_t outCap) {
-    const size_t total = batchLength(count);
+    const size_t total = batchLength(count, kVersion);
     if (total == 0 || samples == nullptr || out == nullptr || outCap < total) {
         return 0;
     }
@@ -71,6 +79,8 @@ size_t encodeBatch(uint32_t firstEpoch, const Sample* samples, uint8_t count,
         putU16(p + 6, static_cast<uint16_t>(s.milliAmps));
         putU16(p + 8, s.deciWatts);
         p[10] = s.onSeconds;
+        putU16(p + 11, static_cast<uint16_t>(s.minCentiC));
+        putU16(p + 13, static_cast<uint16_t>(s.maxCentiC));
         p += kSampleBytes;
     }
 
@@ -84,12 +94,13 @@ size_t decodeBatch(const uint8_t* in, size_t len, uint32_t& firstEpoch,
     if (in == nullptr || samples == nullptr || len < kHeaderBytes + kCrcBytes) {
         return 0;
     }
-    if (in[0] != kMagic0 || in[1] != kMagic1 || in[2] != kVersion) {
+    if (in[0] != kMagic0 || in[1] != kMagic1) {
         return 0;
     }
+    const uint8_t version = in[2];
 
     const uint8_t n = in[7];
-    const size_t total = batchLength(n);
+    const size_t total = batchLength(n, version);
     if (total == 0 || total > len) {
         return 0;
     }
@@ -110,10 +121,19 @@ size_t decodeBatch(const uint8_t* in, size_t len, uint32_t& firstEpoch,
         s.milliAmps = static_cast<int16_t>(getU16(p + 6));
         s.deciWatts = getU16(p + 8);
         s.onSeconds = p[10];
-        p += kSampleBytes;
+        if (version == kVersion) {
+            s.minCentiC = static_cast<int16_t>(getU16(p + 11));
+            s.maxCentiC = static_cast<int16_t>(getU16(p + 13));
+            p += kSampleBytes;
+        } else {
+            s.minCentiC = kSetpointAbsent;
+            s.maxCentiC = kSetpointAbsent;
+            p += kSampleBytesV1;
+        }
     }
     return total;
 }
+
 
 size_t lastGoodEnd(const uint8_t* data, size_t len) {
     if (data == nullptr) {
@@ -152,6 +172,10 @@ void accReset(MinuteAcc& acc, uint32_t minuteEpoch, uint16_t extraFlags) {
     acc.onSeconds = 0;
     acc.lastOn = false;
     acc.flags = static_cast<uint16_t>(extraFlags & ~kFlagOutputOn);
+    acc.minCentiC = 0;
+    acc.maxCentiC = 0;
+    acc.manualMode = false;
+    acc.manualOn = false;
     acc.sumTemp = 0;
     acc.sumVolts = 0;
     acc.sumAmps = 0;
@@ -170,6 +194,10 @@ void accAddSecond(MinuteAcc& acc, const Reading& r) {
     }
     acc.lastOn = r.on;
     acc.flags = static_cast<uint16_t>(acc.flags | (r.flags & ~kFlagOutputOn));
+    acc.minCentiC = r.minCentiC;
+    acc.maxCentiC = r.maxCentiC;
+    acc.manualMode = r.manualMode;
+    acc.manualOn = r.manualOn;
     acc.sumTemp += r.tempCentiC;
     acc.sumVolts += r.milliVolts;
     acc.sumAmps += r.milliAmps;
@@ -182,6 +210,12 @@ bool accClose(const MinuteAcc& acc, Sample& out) {
     }
     const int64_t n = acc.n;
     out.flags = static_cast<uint16_t>(acc.flags | (acc.lastOn ? kFlagOutputOn : 0));
+    if (acc.manualMode) {
+        out.flags = static_cast<uint16_t>(out.flags | kFlagManualMode);
+    }
+    if (acc.manualOn) {
+        out.flags = static_cast<uint16_t>(out.flags | kFlagManualOn);
+    }
     if (acc.n < kMinuteSeconds) {
         out.flags = static_cast<uint16_t>(out.flags | kFlagIncomplete);
     }
@@ -190,8 +224,11 @@ bool accClose(const MinuteAcc& acc, Sample& out) {
     out.milliAmps = static_cast<int16_t>(roundDiv(acc.sumAmps, n));
     out.deciWatts = static_cast<uint16_t>(roundDiv(acc.sumPower, n));
     out.onSeconds = acc.onSeconds;
+    out.minCentiC = acc.minCentiC;
+    out.maxCentiC = acc.maxCentiC;
     return true;
 }
+
 
 namespace {
 
@@ -445,7 +482,7 @@ void civilFromDays(int64_t z, int& year, int& month, int& day) {
 
 size_t csvHeader(char* out, size_t cap) {
     static const char kHeader[] =
-        "timestamp_local,flags,temp_c,volts_v,current_a,power_w,on_seconds\n";
+        "timestamp_local,flags,temp_c,volts_v,current_a,power_w,on_seconds,min_set_c,max_set_c,mode\n";
     const size_t len = sizeof(kHeader) - 1;
     if (out == nullptr || cap < len + 1) {
         return 0;
@@ -453,6 +490,21 @@ size_t csvHeader(char* out, size_t cap) {
     memcpy(out, kHeader, len + 1);
     return len;
 }
+
+namespace {
+
+// Appends ",<value>" with two decimals in °C, or just "," when the value is absent.
+size_t appendSetpoint(char* out, size_t cap, int16_t v) {
+    if (v == kSetpointAbsent) {
+        return snprintf(out, cap, ",") > 0 ? 1 : 0;
+    }
+    const char* sign = v < 0 ? "-" : "";
+    const int abs = v < 0 ? -static_cast<int>(v) : v;
+    const int n = snprintf(out, cap, ",%s%d.%02d", sign, abs / 100, abs % 100);
+    return n > 0 && static_cast<size_t>(n) < cap ? static_cast<size_t>(n) : 0;
+}
+
+}  // namespace
 
 size_t csvRow(const Record& r, int32_t offsetS, char* out, size_t cap) {
     if (out == nullptr || cap < kCsvLineMax) {
@@ -470,21 +522,51 @@ size_t csvRow(const Record& r, int32_t offsetS, char* out, size_t cap) {
     const char* aSign = s.milliAmps < 0 ? "-" : "";
     const int aAbs = s.milliAmps < 0 ? -static_cast<int>(s.milliAmps) : s.milliAmps;
 
-    const int n = snprintf(out, cap, "%04d-%02d-%02d %02d:%02d,%u,%s%d.%02d,%u.%03u,%s%d.%03d,%u.%u,%u\n",
-                           year, month, day,
-                           static_cast<int>(secOfDay / 3600),
-                           static_cast<int>((secOfDay % 3600) / 60),
-                           static_cast<unsigned>(s.flags),
-                           tSign, tAbs / 100, tAbs % 100,
-                           static_cast<unsigned>(s.milliVolts / 1000), static_cast<unsigned>(s.milliVolts % 1000),
-                           aSign, aAbs / 1000, aAbs % 1000,
-                           static_cast<unsigned>(s.deciWatts / 10), static_cast<unsigned>(s.deciWatts % 10),
-                           static_cast<unsigned>(s.onSeconds));
+    int n = snprintf(out, cap, "%04d-%02d-%02d %02d:%02d,%u,%s%d.%02d,%u.%03u,%s%d.%03d,%u.%u,%u",
+                     year, month, day,
+                     static_cast<int>(secOfDay / 3600),
+                     static_cast<int>((secOfDay % 3600) / 60),
+                     static_cast<unsigned>(s.flags),
+                     tSign, tAbs / 100, tAbs % 100,
+                     static_cast<unsigned>(s.milliVolts / 1000), static_cast<unsigned>(s.milliVolts % 1000),
+                     aSign, aAbs / 1000, aAbs % 1000,
+                     static_cast<unsigned>(s.deciWatts / 10), static_cast<unsigned>(s.deciWatts % 10),
+                     static_cast<unsigned>(s.onSeconds));
     if (n < 0 || static_cast<size_t>(n) >= cap) {
         return 0;
     }
-    return static_cast<size_t>(n);
+    size_t len = static_cast<size_t>(n);
+    const size_t minLen = appendSetpoint(out + len, cap - len, s.minCentiC);
+    if (minLen == 0) {
+        return 0;
+    }
+    len += minLen;
+    const size_t maxLen = appendSetpoint(out + len, cap - len, s.maxCentiC);
+    if (maxLen == 0) {
+        return 0;
+    }
+    len += maxLen;
+
+    const char* mode = nullptr;
+    if (s.minCentiC != kSetpointAbsent) {
+        mode = (s.flags & kFlagManualMode) == 0 ? "AUTO"
+               : (s.flags & kFlagManualOn) != 0 ? "MANUAL-ON" : "MANUAL-OFF";
+    }
+    if (mode != nullptr) {
+        n = snprintf(out + len, cap - len, ",%s", mode);
+        if (n < 0 || static_cast<size_t>(n) >= cap - len) {
+            return 0;
+        }
+        len += static_cast<size_t>(n);
+    }
+    if (len + 2 > cap) {
+        return 0;
+    }
+    out[len++] = '\n';
+    out[len] = '\0';
+    return len;
 }
+
 
 bool recordNext(CsvCursor& c, ReadFn read, void* ctx, Record& out) {
     if (c.ended) {
@@ -496,7 +578,7 @@ bool recordNext(CsvCursor& c, ReadFn read, void* ctx, Record& out) {
             c.ended = true;
             return false;
         }
-        const size_t len = batchLength(c.raw[kHeaderBytes - 1]);
+        const size_t len = batchLength(c.raw[kHeaderBytes - 1], c.raw[2]);
         if (len == 0 || got < len) {
             c.ended = true;
             return false;

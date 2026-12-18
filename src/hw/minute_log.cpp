@@ -95,7 +95,7 @@ Log::FileInfo Log::scan(uint8_t index) {
   while (offset + logrec::kHeaderBytes <= total) {
     if (f.read(buf, logrec::kHeaderBytes) != logrec::kHeaderBytes) break;
     const uint8_t count = buf[logrec::kHeaderBytes - 1];
-    const size_t len = logrec::batchLength(count);
+    const size_t len = logrec::batchLength(count, buf[2]);
     if (len == 0 || offset + len > total) break;
     if (f.read(buf + logrec::kHeaderBytes, len - logrec::kHeaderBytes) != len - logrec::kHeaderBytes) break;
     uint32_t epoch = 0;

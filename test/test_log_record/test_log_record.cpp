@@ -1,4 +1,4 @@
-// N4-01 to N4-04 (test-plan section 4.1): batch round trip, 120-byte maximum batch,
+// N4-01 to N4-04 (test-plan section 4.1): batch round trip, 160-byte maximum batch,
 // CRC single-bit detection and cut-back of a torn last batch. Plus a CRC known-answer check.
 #include <unity.h>
 
@@ -20,6 +20,8 @@ static Sample makeSample(uint8_t i) {
   s.milliAmps = static_cast<int16_t>(-(i * 11));
   s.deciWatts = static_cast<uint16_t>(480 + i);
   s.onSeconds = static_cast<uint8_t>(i * 6);
+  s.minCentiC = static_cast<int16_t>(1000 + i);
+  s.maxCentiC = static_cast<int16_t>(1200 - i);
   return s;
 }
 
@@ -30,6 +32,8 @@ static void expectSampleEq(const Sample& a, const Sample& b) {
   TEST_ASSERT_EQUAL_INT16(a.milliAmps, b.milliAmps);
   TEST_ASSERT_EQUAL_UINT16(a.deciWatts, b.deciWatts);
   TEST_ASSERT_EQUAL_UINT8(a.onSeconds, b.onSeconds);
+  TEST_ASSERT_EQUAL_INT16(a.minCentiC, b.minCentiC);
+  TEST_ASSERT_EQUAL_INT16(a.maxCentiC, b.maxCentiC);
 }
 
 void test_crc16_known_answer(void) {
@@ -55,12 +59,52 @@ void test_n4_01_batch_round_trip_restores_every_field(void) {
   for (uint8_t i = 0; i < kMaxSamples; i++) expectSampleEq(in[i], out[i]);
 }
 
-void test_n4_02_full_batch_is_120_bytes_and_partial_batch_sizes_match(void) {
-  TEST_ASSERT_EQUAL_UINT32(120, kMaxBatchBytes);
-  TEST_ASSERT_EQUAL_UINT32(120, batchLength(10));
-  TEST_ASSERT_EQUAL_UINT32(8 + 11 + 2, batchLength(1));
+void test_n4_02_full_batch_is_160_bytes_and_partial_batch_sizes_match(void) {
+  TEST_ASSERT_EQUAL_UINT32(160, kMaxBatchBytes);
+  TEST_ASSERT_EQUAL_UINT32(160, batchLength(10));
+  TEST_ASSERT_EQUAL_UINT32(8 + 15 + 2, batchLength(1));
+  TEST_ASSERT_EQUAL_UINT32(8 + 3 * 11 + 2, batchLength(3, kVersionV1));
   TEST_ASSERT_EQUAL_UINT32(0, batchLength(0));
   TEST_ASSERT_EQUAL_UINT32(0, batchLength(11));
+  TEST_ASSERT_EQUAL_UINT32(0, batchLength(1, 3));
+}
+
+// A version 1 batch (no setpoints) written as the old firmware did must still decode,
+// with its setpoints reported as absent.
+void test_n4_20_v1_batch_decodes_with_absent_setpoints(void) {
+  Sample in[3];
+  for (uint8_t i = 0; i < 3; i++) in[i] = makeSample(i);
+  uint8_t v2[kMaxBatchBytes];
+  const size_t v2Len = encodeBatch(1700000000u, in, 3, v2, sizeof(v2));
+  TEST_ASSERT_EQUAL_UINT32(batchLength(3), v2Len);
+
+  uint8_t v1[kMaxBatchBytes];
+  memcpy(v1, v2, kHeaderBytes);
+  v1[2] = kVersionV1;
+  for (uint8_t i = 0; i < 3; i++) {
+    memcpy(v1 + kHeaderBytes + i * kSampleBytesV1, v2 + kHeaderBytes + i * kSampleBytes, kSampleBytesV1);
+  }
+  const size_t v1Len = batchLength(3, kVersionV1);
+  const uint16_t crc = crc16(v1, v1Len - kCrcBytes);
+  v1[v1Len - 2] = static_cast<uint8_t>(crc & 0xFF);
+  v1[v1Len - 1] = static_cast<uint8_t>(crc >> 8);
+
+  Sample out[3];
+  uint32_t epoch = 0;
+  uint8_t count = 0;
+  TEST_ASSERT_EQUAL_UINT32(v1Len, decodeBatch(v1, v1Len, epoch, out, count));
+  TEST_ASSERT_EQUAL_UINT32(1700000000u, epoch);
+  TEST_ASSERT_EQUAL_UINT8(3, count);
+  for (uint8_t i = 0; i < 3; i++) {
+    TEST_ASSERT_EQUAL_UINT16(in[i].flags, out[i].flags);
+    TEST_ASSERT_EQUAL_INT16(in[i].tempCentiC, out[i].tempCentiC);
+    TEST_ASSERT_EQUAL_UINT16(in[i].milliVolts, out[i].milliVolts);
+    TEST_ASSERT_EQUAL_INT16(in[i].milliAmps, out[i].milliAmps);
+    TEST_ASSERT_EQUAL_UINT16(in[i].deciWatts, out[i].deciWatts);
+    TEST_ASSERT_EQUAL_UINT8(in[i].onSeconds, out[i].onSeconds);
+    TEST_ASSERT_EQUAL_INT16(kSetpointAbsent, out[i].minCentiC);
+    TEST_ASSERT_EQUAL_INT16(kSetpointAbsent, out[i].maxCentiC);
+  }
 }
 
 void test_n4_03_single_bit_flip_is_detected_by_crc(void) {
@@ -187,16 +231,16 @@ void test_n4_06_cycle_counting_at_minute_closes(void) {
   // A period that starts and ends inside one minute leaves bit 0 OFF at both closes,
   // so it is not counted, but its seconds are in on-seconds.
   Record inside[2];
-  inside[0] = {0, Sample{0, 0, 0, 0, 0, 20}};
-  inside[1] = {60, Sample{0, 0, 0, 0, 0, 0}};
+  inside[0] = {0, Sample{0, 0, 0, 0, 0, 20, 0, 0}};
+  inside[1] = {60, Sample{0, 0, 0, 0, 0, 0, 0, 0}};
   Summary t = summarize(inside, 2, 0, 120);
   TEST_ASSERT_EQUAL_UINT32(0, t.cycles);
   TEST_ASSERT_EQUAL_UINT32(20, t.onSeconds);
 
   // A gap in the records breaks contiguity, so a change across it is not counted.
   Record gap[2];
-  gap[0] = {0, Sample{0, 0, 0, 0, 0, 0}};
-  gap[1] = {300, Sample{1, 0, 0, 0, 0, 0}};
+  gap[0] = {0, Sample{0, 0, 0, 0, 0, 0, 0, 0}};
+  gap[1] = {300, Sample{1, 0, 0, 0, 0, 0, 0, 0}};
   TEST_ASSERT_EQUAL_UINT32(0, summarize(gap, 2, 0, 600).cycles);
 }
 
@@ -393,7 +437,7 @@ void test_n4_12_csv_streams_a_full_day_with_fixed_reads(void) {
   }
   TEST_ASSERT_EQUAL_UINT32(1 + 1440, lines);     // header + one row per minute record
   TEST_ASSERT_TRUE(f.maxRequest <= kMaxBatchBytes);  // never asks for more than one batch
-  TEST_ASSERT_TRUE(sizeof(CsvCursor) < 256);     // fixed-size cursor, independent of file length
+  TEST_ASSERT_TRUE(sizeof(CsvCursor) < 512);     // fixed-size cursor, independent of file length
   TEST_ASSERT_TRUE(lastLen > 0);
   TEST_ASSERT_EQUAL_UINT32(static_cast<uint32_t>(c.offset), static_cast<uint32_t>(len));
 }
@@ -422,8 +466,9 @@ void test_n4_12_csv_offset_follows_each_rows_instant(void) {
 
 void test_n4_15_csv_local_timestamp_and_signed_fields(void) {
   char line[kCsvLineMax];
-  TEST_ASSERT_EQUAL_UINT32(strlen("timestamp_local,flags,temp_c,volts_v,current_a,power_w,on_seconds\n"),
-                           csvHeader(line, sizeof(line)));
+  TEST_ASSERT_EQUAL_UINT32(
+      strlen("timestamp_local,flags,temp_c,volts_v,current_a,power_w,on_seconds,min_set_c,max_set_c,mode\n"),
+      csvHeader(line, sizeof(line)));
 
   Record r{};
   r.epoch = 1704067200u;  // 2024-01-01 00:00 UTC
@@ -433,22 +478,54 @@ void test_n4_15_csv_local_timestamp_and_signed_fields(void) {
   r.sample.milliAmps = -2500;
   r.sample.deciWatts = 1234;
   r.sample.onSeconds = 40;
+  r.sample.minCentiC = 1000;
+  r.sample.maxCentiC = 1200;
 
   // UTC-5 (EST) crosses midnight back to the previous day.
   TEST_ASSERT_TRUE(csvRow(r, -18000, line, sizeof(line)) > 0);
-  TEST_ASSERT_EQUAL_STRING("2023-12-31 19:00,3,-12.50,12.050,-2.500,123.4,40\n", line);
+  TEST_ASSERT_EQUAL_STRING("2023-12-31 19:00,3,-12.50,12.050,-2.500,123.4,40,10.00,12.00,AUTO\n", line);
 
   // UTC+1 stays on the same date.
   TEST_ASSERT_TRUE(csvRow(r, 3600, line, sizeof(line)) > 0);
-  TEST_ASSERT_EQUAL_STRING("2024-01-01 01:00,3,-12.50,12.050,-2.500,123.4,40\n", line);
+  TEST_ASSERT_EQUAL_STRING("2024-01-01 01:00,3,-12.50,12.050,-2.500,123.4,40,10.00,12.00,AUTO\n", line);
 
   // A negative value between 0 and -1 keeps its sign.
   r.sample.tempCentiC = -5;
   TEST_ASSERT_TRUE(csvRow(r, 0, line, sizeof(line)) > 0);
-  TEST_ASSERT_EQUAL_STRING("2024-01-01 00:00,3,-0.05,12.050,-2.500,123.4,40\n", line);
+  TEST_ASSERT_EQUAL_STRING("2024-01-01 00:00,3,-0.05,12.050,-2.500,123.4,40,10.00,12.00,AUTO\n", line);
 
   // Output buffer too small returns 0.
   TEST_ASSERT_EQUAL_UINT32(0, csvRow(r, 0, line, 10));
+}
+
+// Version 1 rows (absent setpoints) leave the setpoint and mode columns blank.
+void test_n4_21_csv_row_without_setpoints_is_blank(void) {
+  char line[kCsvLineMax];
+  Record r{};
+  r.epoch = 1704067200u;
+  r.sample.flags = 1;
+  r.sample.onSeconds = 60;
+  r.sample.minCentiC = kSetpointAbsent;
+  r.sample.maxCentiC = kSetpointAbsent;
+  TEST_ASSERT_TRUE(csvRow(r, 0, line, sizeof(line)) > 0);
+  TEST_ASSERT_EQUAL_STRING("2024-01-01 00:00,1,0.00,0.000,0.000,0.0,60,,\n", line);
+}
+
+// Mode column: AUTO, MANUAL-ON and MANUAL-OFF come from the flag bits 13 and 14.
+void test_n4_22_csv_mode_column_follows_flags(void) {
+  char line[kCsvLineMax];
+  Record r{};
+  r.epoch = 1704067200u;
+  r.sample.minCentiC = 1000;
+  r.sample.maxCentiC = 1200;
+
+  r.sample.flags = kFlagManualMode | kFlagManualOn;
+  TEST_ASSERT_TRUE(csvRow(r, 0, line, sizeof(line)) > 0);
+  TEST_ASSERT_EQUAL_STRING("2024-01-01 00:00,24576,0.00,0.000,0.000,0.0,0,10.00,12.00,MANUAL-ON\n", line);
+
+  r.sample.flags = kFlagManualMode;
+  TEST_ASSERT_TRUE(csvRow(r, 0, line, sizeof(line)) > 0);
+  TEST_ASSERT_EQUAL_STRING("2024-01-01 00:00,8192,0.00,0.000,0.000,0.0,0,10.00,12.00,MANUAL-OFF\n", line);
 }
 
 void test_n4_16_reader_stops_at_torn_or_corrupt_batch(void) {
@@ -784,7 +861,10 @@ int main(void) {
   RUN_TEST(test_ring_summary_matches_array_summary_across_wrap);
   RUN_TEST(test_crc16_known_answer);
   RUN_TEST(test_n4_01_batch_round_trip_restores_every_field);
-  RUN_TEST(test_n4_02_full_batch_is_120_bytes_and_partial_batch_sizes_match);
+  RUN_TEST(test_n4_02_full_batch_is_160_bytes_and_partial_batch_sizes_match);
+  RUN_TEST(test_n4_20_v1_batch_decodes_with_absent_setpoints);
+  RUN_TEST(test_n4_21_csv_row_without_setpoints_is_blank);
+  RUN_TEST(test_n4_22_csv_mode_column_follows_flags);
   RUN_TEST(test_n4_03_single_bit_flip_is_detected_by_crc);
   RUN_TEST(test_n4_04_torn_last_batch_is_cut_back_to_last_good_batch);
   RUN_TEST(test_n4_05_on_seconds_and_bit0_examples);

@@ -9,27 +9,39 @@ namespace logrec {
 
 constexpr uint8_t kMagic0 = 'C';
 constexpr uint8_t kMagic1 = 'L';
-constexpr uint8_t kVersion = 1;            // version 1 = five channels
+// Version 1 = five channels (11-byte samples, no setpoints). Still readable; its setpoints
+// decode as kSetpointAbsent. Version 2 adds minSet, maxSet and the mode bits.
+constexpr uint8_t kVersion = 2;
+constexpr uint8_t kVersionV1 = 1;
 constexpr size_t kHeaderBytes = 8;         // magic(2) version(1) epoch(4) count(1)
-constexpr size_t kSampleBytes = 11;        // flags(2) temp(2) mV(2) mA(2) power(2) on-seconds(1)
+constexpr size_t kSampleBytesV1 = 11;      // flags(2) temp(2) mV(2) mA(2) power(2) on-seconds(1)
+constexpr size_t kSampleBytes = 15;        // v1 fields + minSet(2) maxSet(2)
 constexpr size_t kCrcBytes = 2;
 constexpr uint8_t kMaxSamples = 10;        // 10 minutes per batch
-constexpr size_t kMaxBatchBytes = kHeaderBytes + kMaxSamples * kSampleBytes + kCrcBytes; // 120
+constexpr size_t kMaxBatchBytes = kHeaderBytes + kMaxSamples * kSampleBytes + kCrcBytes; // 160
+
+// Setpoint value stored when the record has none (version 1 rows).
+constexpr int16_t kSetpointAbsent = INT16_MIN;
+// Sample::flags bits for the setpoint mode in force at minute close.
+constexpr uint16_t kFlagManualMode = 1u << 13;  // 1 = MANUAL, 0 = AUTO
+constexpr uint16_t kFlagManualOn = 1u << 14;    // MANUAL output state (valid when kFlagManualMode)
 
 struct Sample {
-    uint16_t flags;      // bit 0 = output state at minute close (§9.1)
+    uint16_t flags;      // bit 0 = output state at minute close (§9.1); bits 13-14 = mode
     int16_t tempCentiC;  // 0.01 °C
     uint16_t milliVolts; // 12 V supply
     int16_t milliAmps;   // TEC current
     uint16_t deciWatts;  // 0.1 W
     uint8_t onSeconds;   // 0..60 seconds the output was ON in the minute
+    int16_t minCentiC;   // minSet, 0.01 °C (kSetpointAbsent when not recorded)
+    int16_t maxCentiC;   // maxSet, 0.01 °C (kSetpointAbsent when not recorded)
 };
 
 // CRC-16/CCITT-FALSE: poly 0x1021, init 0xFFFF, no reflection, no xor-out.
 uint16_t crc16(const uint8_t* data, size_t len);
 
-// Total bytes of a batch holding `count` samples (0 if count is out of range).
-size_t batchLength(uint8_t count);
+// Total bytes of a batch holding `count` samples of `version` (0 if count or version is invalid).
+size_t batchLength(uint8_t count, uint8_t version = kVersion);
 
 // Writes one batch into `out`. Returns bytes written, or 0 if the arguments are invalid
 // or `outCap` is too small.
@@ -53,6 +65,10 @@ struct Reading {
     uint16_t deciWatts;
     bool on;             // output state during this second
     uint16_t flags;      // alarm/status bits for this second (bit 0 ignored)
+    int16_t minCentiC;   // setpoints in force this second (the last second of a minute is kept)
+    int16_t maxCentiC;
+    bool manualMode;
+    bool manualOn;
 };
 
 // Minute accumulator (design 9.1). Averages are rounded to the nearest integer.
@@ -62,6 +78,10 @@ struct MinuteAcc {
     uint8_t onSeconds;
     bool lastOn;
     uint16_t flags;
+    int16_t minCentiC;
+    int16_t maxCentiC;
+    bool manualMode;
+    bool manualOn;
     int64_t sumTemp;
     int64_t sumVolts;
     int64_t sumAmps;
@@ -268,6 +288,7 @@ bool flushDue(bool pendingRecords, bool hasFlushed, uint32_t nowS, uint32_t last
 // `cap` must be at least kCsvLineMax bytes.
 constexpr size_t kCsvLineMax = 96;
 size_t csvHeader(char* out, size_t cap);
+// Version 1 rows have no setpoint data, so their setpoint and mode columns are empty.
 size_t csvRow(const Record& r, int32_t offsetS, char* out, size_t cap);
 
 // Reads `n` bytes at file `offset` into `buf`. Returns the bytes actually read.
