@@ -16,7 +16,7 @@ struct Values {
   float lvcRestoreV;
   float tempOffsetC;
   uint8_t tzIndex;
-  uint8_t apTimeoutMin;  // AP closes after this many minutes with no request
+  uint16_t apTimeoutMin;  // AP closes after this many minutes with no request
   bool manualMode;  // false = AUTO, true = MANUAL
   bool manualOn;
 };

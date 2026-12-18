@@ -12,7 +12,7 @@ namespace cfg {
 #ifdef TEST_BUILD
 #define CT_FW_VERSION "0.4.1-TEST"
 #else
-#define CT_FW_VERSION "0.5.0"
+#define CT_FW_VERSION "0.5.1"
 #endif
 constexpr const char* kFwVersion = CT_FW_VERSION;
 constexpr const char* kProjectName = "Cooler Thermostat";
@@ -168,7 +168,7 @@ constexpr uint8_t kApMaxClients = 1;          // one browser at a time, as the m
 constexpr uint32_t kApWaitClientMs = 180000;  // AP closes if no client joins in this time
 constexpr uint8_t kApTimeoutDefaultMin = 10;  // AP closes after this long with no request (persisted setting)
 constexpr uint8_t kApTimeoutMinMin = 1;
-constexpr uint8_t kApTimeoutMaxMin = 240;
+constexpr uint16_t kApTimeoutMaxMin = 1440; // 24 h, for bench testing; production default is kApTimeoutDefaultMin
 constexpr uint32_t kApExitDelayMs = 1000;     // lets the exit page reach the browser
 constexpr uint32_t kRebootDelayMs = 1500;     // lets the reboot page reach the browser
 constexpr uint16_t kWebPort = 80;

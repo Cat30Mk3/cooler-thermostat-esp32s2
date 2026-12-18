@@ -10,3 +10,16 @@
 
  //Nov 17 2026 notes
  check teh reboot reason  for rollback and update and others??
+
+// Dec 18 notes
+
+WHen i cant use OTA: 
+
+The NVS data is in its own flash partition, and OTA only writes the firmware image to the inactive app slot. 
+The stored settings and logs are not touched by the upload, so they stay as they are.
+
+This change is safe to load over OTA for two reasons:
+
+The timeout is stored as text, so the saved value (for example 10) reads back unchanged. There is no conversion or migration step.
+No NVS key names or partition layout changed.
+USB would only be needed for changes to the partition table, the bootloader, or a deliberate NVS wipe. This change does none of those.

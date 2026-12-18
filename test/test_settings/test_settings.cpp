@@ -309,12 +309,13 @@ void test_apTimeout_default_and_range_bounds(void) {
   TEST_ASSERT_EQUAL_UINT8(10, v.apTimeoutMin);
   TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "1"));
   TEST_ASSERT_EQUAL_UINT8(1, v.apTimeoutMin);
-  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "240"));
-  TEST_ASSERT_EQUAL_UINT8(240, v.apTimeoutMin);
+  TEST_ASSERT_EQUAL(Error::kNone, settings::applyKey(v, "apTimeoutMin", "1440"));
+  TEST_ASSERT_EQUAL_UINT16(1440, v.apTimeoutMin);
   assertError(Error::kRangeApTimeout, settings::applyKey(v, "apTimeoutMin", "0"));
-  assertError(Error::kRangeApTimeout, settings::applyKey(v, "apTimeoutMin", "241"));
+  assertError(Error::kRangeApTimeout, settings::applyKey(v, "apTimeoutMin", "1441"));
+  assertError(Error::kRangeApTimeout, settings::applyKey(v, "apTimeoutMin", "99999"));
   assertError(Error::kParse, settings::applyKey(v, "apTimeoutMin", "ten"));
-  TEST_ASSERT_EQUAL_UINT8(240, v.apTimeoutMin);
+  TEST_ASSERT_EQUAL_UINT16(1440, v.apTimeoutMin);
 }
 
 void test_apTimeout_saves_and_loads_back(void) {

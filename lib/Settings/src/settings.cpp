@@ -86,6 +86,19 @@ bool parseUint8(const char* text, uint8_t& out) {
   return true;
 }
 
+// Digits only. Values above 65535 are clamped so the range check reports them.
+bool parseUint16(const char* text, uint16_t& out) {
+  if (text == nullptr || *text == '\0') return false;
+  unsigned value = 0;
+  for (const char* p = text; *p != '\0'; ++p) {
+    if (*p < '0' || *p > '9') return false;
+    value = value * 10u + static_cast<unsigned>(*p - '0');
+    if (value > 65535u) value = 65535u;
+  }
+  out = static_cast<uint16_t>(value);
+  return true;
+}
+
 // Writes the field only on success, so a failed parse leaves v unchanged.
 bool parseField(Values& v, Field f, const char* text) {
   switch (f) {
@@ -105,7 +118,7 @@ bool parseField(Values& v, Field f, const char* text) {
       return parseRounded(text, v.tempOffsetC, -cfg::kTempOffsetLimitC, cfg::kTempOffsetLimitC,
                           cfg::kTempEntryStepC);
     case Field::kTzIndex: return parseUint8(text, v.tzIndex);
-    case Field::kApTimeout: return parseUint8(text, v.apTimeoutMin);
+    case Field::kApTimeout: return parseUint16(text, v.apTimeoutMin);
     case Field::kMode:
       if (strcmp(text, "AUTO") == 0) { v.manualMode = false; return true; }
       if (strcmp(text, "MANUAL") == 0) { v.manualMode = true; return true; }
