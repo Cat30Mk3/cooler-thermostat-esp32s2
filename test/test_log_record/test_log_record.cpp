@@ -277,6 +277,44 @@ void test_n4_08_summary_min_and_max_temperature(void) {
   TEST_ASSERT_EQUAL_INT16(2500, s.maxTempCentiC);
 }
 
+// Sensor-fault and low-voltage records keep their on-time but do not set min or max.
+void test_n4_08b_summary_ignores_invalid_temperature_flags(void) {
+  Record recs[4];
+  const int16_t temp[4] = {0, 1000, 1200, 0};
+  const uint16_t flags[4] = {kFlagSensorFault, 0, 0, kFlagLowVoltage};
+  for (int i = 0; i < 4; i++) {
+    recs[i].epoch = static_cast<uint32_t>(i) * 60;
+    recs[i].sample = Sample{};
+    recs[i].sample.tempCentiC = temp[i];
+    recs[i].sample.flags = flags[i];
+    recs[i].sample.onSeconds = 60;
+  }
+  Summary s = summarize(recs, 4, 0, 240);
+  TEST_ASSERT_EQUAL_UINT32(4, s.minutes);
+  TEST_ASSERT_EQUAL_UINT32(2, s.tempMinutes);
+  TEST_ASSERT_EQUAL_INT16(1000, s.minTempCentiC);
+  TEST_ASSERT_EQUAL_INT16(1200, s.maxTempCentiC);
+}
+
+void test_n4_08c_day_accumulator_ignores_invalid_temperature_flags(void) {
+  DayAccumulator a{};
+  dayWindow(a, 0, 240);
+  Record recs[3];
+  const int16_t temp[3] = {0, 1000, 1200};
+  const uint16_t flags[3] = {kFlagSensorFault, 0, 0};
+  for (int i = 0; i < 3; i++) {
+    recs[i].epoch = static_cast<uint32_t>(i) * 60;
+    recs[i].sample = Sample{};
+    recs[i].sample.tempCentiC = temp[i];
+    recs[i].sample.flags = flags[i];
+    dayAdd(a, recs[i]);
+  }
+  Summary s = dayResult(a);
+  TEST_ASSERT_EQUAL_UINT32(2, s.tempMinutes);
+  TEST_ASSERT_EQUAL_INT16(1000, s.minTempCentiC);
+  TEST_ASSERT_EQUAL_INT16(1200, s.maxTempCentiC);
+}
+
 void test_n4_09_decimation_gives_five_minute_averages(void) {
   // Two full buckets of minute records (epochs 0..299 and 300..599), each with a
   // constant temperature, plus one partial bucket with one record at 600.
@@ -872,6 +910,8 @@ int main(void) {
   RUN_TEST(test_n4_06_cycle_counting_at_minute_closes);
   RUN_TEST(test_n4_07_summary_on_time_percentage);
   RUN_TEST(test_n4_08_summary_min_and_max_temperature);
+  RUN_TEST(test_n4_08b_summary_ignores_invalid_temperature_flags);
+  RUN_TEST(test_n4_08c_day_accumulator_ignores_invalid_temperature_flags);
   RUN_TEST(test_n4_09_decimation_gives_five_minute_averages);
   RUN_TEST(test_n4_10_rotation_switches_at_1440_records_and_erases_the_other_file);
   RUN_TEST(test_n4_11_partial_batch_flush_writes_pending_records);

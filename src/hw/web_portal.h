@@ -62,6 +62,7 @@ class Portal {
   void energyReset();
   void energyRows();
   void trendPage();
+  void trendSummary();
   void trendData();
   void logCsv();
   void flushLog();

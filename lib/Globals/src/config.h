@@ -12,7 +12,7 @@ namespace cfg {
 #ifdef TEST_BUILD
 #define CT_FW_VERSION "0.4.1-TEST"
 #else
-#define CT_FW_VERSION "0.5.1"
+#define CT_FW_VERSION "0.5.3"
 #endif
 constexpr const char* kFwVersion = CT_FW_VERSION;
 constexpr const char* kProjectName = "Cooler Thermostat";
@@ -74,8 +74,8 @@ constexpr uint32_t kClockSyncMaxUnix = 4102444800u;  // 2100-01-01 00:00 UTC, de
 // ---- Control (design section 4) ---------------------------------------------
 constexpr uint32_t kLvcDebounceS = 10;            // trip and restore debounce
 constexpr uint32_t kHighTempAlarmS = 1800;        // above highHard for 30 min
-constexpr uint32_t kFailToCoolS = 3600;           // cooler ON with no fall
-constexpr float kFailToCoolDropC = 0.5f;          // fall that restarts the reference
+constexpr uint32_t kFailToCoolS = 3600;           // cooler ON above maxSet with no fall
+constexpr float kFailToCoolDropC = 0.2f;          // fall that restarts the reference (slow pull-down is about 0.4 C/h)
 
 // ---- Settings defaults (design section 8.1) ---------------------------------
 constexpr float kMinSetDefaultC = 3.0f;

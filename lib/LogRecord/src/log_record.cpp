@@ -338,12 +338,15 @@ Summary summarizeImpl(size_t n, Get get, uint32_t fromEpoch, uint32_t toEpoch) {
         if (r.epoch < fromEpoch || r.epoch >= toEpoch) {
             continue;
         }
-        if (s.minutes == 0) {
-            s.minTempCentiC = r.sample.tempCentiC;
-            s.maxTempCentiC = r.sample.tempCentiC;
-        } else {
-            if (r.sample.tempCentiC < s.minTempCentiC) s.minTempCentiC = r.sample.tempCentiC;
-            if (r.sample.tempCentiC > s.maxTempCentiC) s.maxTempCentiC = r.sample.tempCentiC;
+        if ((r.sample.flags & kFlagTempInvalid) == 0) {
+            if (s.tempMinutes == 0) {
+                s.minTempCentiC = r.sample.tempCentiC;
+                s.maxTempCentiC = r.sample.tempCentiC;
+            } else {
+                if (r.sample.tempCentiC < s.minTempCentiC) s.minTempCentiC = r.sample.tempCentiC;
+                if (r.sample.tempCentiC > s.maxTempCentiC) s.maxTempCentiC = r.sample.tempCentiC;
+            }
+            s.tempMinutes++;
         }
         s.minutes++;
         s.onSeconds += r.sample.onSeconds;
@@ -380,16 +383,20 @@ void dayWindow(DayAccumulator& a, uint32_t fromEpoch, uint32_t toEpoch) {
     a.cycles = 0;
     a.minTempCentiC = 0;
     a.maxTempCentiC = 0;
+    a.tempMinutes = 0;
 }
 
 void dayAdd(DayAccumulator& a, const Record& r) {
     if (r.epoch >= a.fromEpoch && r.epoch < a.toEpoch) {
-        if (a.minutes == 0) {
-            a.minTempCentiC = r.sample.tempCentiC;
-            a.maxTempCentiC = r.sample.tempCentiC;
-        } else {
-            if (r.sample.tempCentiC < a.minTempCentiC) a.minTempCentiC = r.sample.tempCentiC;
-            if (r.sample.tempCentiC > a.maxTempCentiC) a.maxTempCentiC = r.sample.tempCentiC;
+        if ((r.sample.flags & kFlagTempInvalid) == 0) {
+            if (a.tempMinutes == 0) {
+                a.minTempCentiC = r.sample.tempCentiC;
+                a.maxTempCentiC = r.sample.tempCentiC;
+            } else {
+                if (r.sample.tempCentiC < a.minTempCentiC) a.minTempCentiC = r.sample.tempCentiC;
+                if (r.sample.tempCentiC > a.maxTempCentiC) a.maxTempCentiC = r.sample.tempCentiC;
+            }
+            a.tempMinutes++;
         }
         a.minutes++;
         a.onSeconds += r.sample.onSeconds;
@@ -410,6 +417,7 @@ Summary dayResult(const DayAccumulator& a) {
     s.cycles = a.cycles;
     s.minTempCentiC = a.minTempCentiC;
     s.maxTempCentiC = a.maxTempCentiC;
+    s.tempMinutes = a.tempMinutes;
     if (a.minutes > 0) {
         s.onPercent = 100.0 * a.onSeconds / (static_cast<double>(a.minutes) * kMinuteSeconds);
     }

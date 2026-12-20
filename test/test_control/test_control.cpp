@@ -248,18 +248,39 @@ void test_n1_17_fail_to_cool_alarm_at_sixty_minutes(void) {
 
 void test_n1_17_fall_of_half_degree_at_59_min_restarts_timer(void) {
   control::Controller c;
-  c.step(makeInputs(0, 5.5f, autoSettings()));
-  for (uint32_t t = 1; t <= 3539; ++t) c.step(makeInputs(t, 5.5f, autoSettings()));
+  c.step(makeInputs(0, 6.0f, autoSettings()));
+  for (uint32_t t = 1; t <= 3539; ++t) c.step(makeInputs(t, 6.0f, autoSettings()));
 
-  control::Output out = c.step(makeInputs(3540, 5.0f, autoSettings()));
+  control::Output out = c.step(makeInputs(3540, 5.5f, autoSettings()));
   TEST_ASSERT_TRUE(out.coolerOn);
   TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmFailToCool));
 
-  for (uint32_t t = 3541; t <= 7139; ++t) out = c.step(makeInputs(t, 5.0f, autoSettings()));
+  for (uint32_t t = 3541; t <= 7139; ++t) out = c.step(makeInputs(t, 5.5f, autoSettings()));
   TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmFailToCool));
 
-  out = c.step(makeInputs(7140, 5.0f, autoSettings()));
+  out = c.step(makeInputs(7140, 5.5f, autoSettings()));
   TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmFailToCool));
+}
+
+void test_n1_17_slow_pull_down_inside_band_does_not_alarm(void) {
+  control::Controller c;
+  c.step(makeInputs(0, 5.5f, autoSettings()));
+  control::Output out = c.step(makeInputs(1, 5.0f, autoSettings()));
+  TEST_ASSERT_TRUE(out.coolerOn);
+  for (uint32_t t = 2; t <= 7200; ++t) out = c.step(makeInputs(t, 5.0f, autoSettings()));
+  TEST_ASSERT_TRUE(out.coolerOn);
+  TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmFailToCool));
+}
+
+void test_n1_17_alarm_clears_when_temp_enters_band(void) {
+  control::Controller c;
+  c.step(makeInputs(0, 6.0f, autoSettings()));
+  control::Output out = c.step(makeInputs(3600, 6.0f, autoSettings()));
+  TEST_ASSERT_TRUE(alarmSet(out, faults::kAlarmFailToCool));
+
+  out = c.step(makeInputs(3601, 5.0f, autoSettings()));
+  TEST_ASSERT_TRUE(out.coolerOn);
+  TEST_ASSERT_FALSE(alarmSet(out, faults::kAlarmFailToCool));
 }
 
 void test_n1_18_clock_invalid_sets_alarm_until_valid(void) {
@@ -377,6 +398,8 @@ int main(void) {
   RUN_TEST(test_n1_16_high_temperature_alarm_at_thirty_minutes);
   RUN_TEST(test_n1_17_fail_to_cool_alarm_at_sixty_minutes);
   RUN_TEST(test_n1_17_fall_of_half_degree_at_59_min_restarts_timer);
+  RUN_TEST(test_n1_17_slow_pull_down_inside_band_does_not_alarm);
+  RUN_TEST(test_n1_17_alarm_clears_when_temp_enters_band);
   RUN_TEST(test_n1_18_clock_invalid_sets_alarm_until_valid);
   RUN_TEST(test_d75_latch_forces_off_in_manual_on);
   RUN_TEST(test_d75_latch_forces_off_in_auto);

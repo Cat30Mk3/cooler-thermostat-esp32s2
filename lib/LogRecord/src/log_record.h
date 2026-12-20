@@ -25,6 +25,10 @@ constexpr int16_t kSetpointAbsent = INT16_MIN;
 // Sample::flags bits for the setpoint mode in force at minute close.
 constexpr uint16_t kFlagManualMode = 1u << 13;  // 1 = MANUAL, 0 = AUTO
 constexpr uint16_t kFlagManualOn = 1u << 14;    // MANUAL output state (valid when kFlagManualMode)
+// Temperature is not trustworthy in these records, so they are left out of min and max.
+constexpr uint16_t kFlagSensorFault = 1u << 4;  // temperature sensor fault (§9.1 bit 4)
+constexpr uint16_t kFlagLowVoltage = 1u << 6;   // low-voltage lockout active (§9.1 bit 6)
+constexpr uint16_t kFlagTempInvalid = kFlagSensorFault | kFlagLowVoltage;
 
 struct Sample {
     uint16_t flags;      // bit 0 = output state at minute close (§9.1); bits 13-14 = mode
@@ -151,8 +155,9 @@ struct Summary {
     uint32_t onSeconds;      // sum of on-seconds
     uint32_t cycles;         // OFF to ON changes at minute closes (design 9.5)
     double onPercent;        // onSeconds / (minutes * 60) * 100
-    int16_t minTempCentiC;   // valid when minutes > 0
-    int16_t maxTempCentiC;   // valid when minutes > 0
+    int16_t minTempCentiC;   // valid when tempMinutes > 0
+    int16_t maxTempCentiC;   // valid when tempMinutes > 0
+    uint32_t tempMinutes;    // records with a valid temperature (no kFlagTempInvalid)
 };
 
 // Summary over records with epoch in [fromEpoch, toEpoch). Records must be ascending.
@@ -224,6 +229,7 @@ struct DayAccumulator {
     uint32_t cycles;
     int16_t minTempCentiC;
     int16_t maxTempCentiC;
+    uint32_t tempMinutes;
     // Previous record, kept even when it lies outside the window (cycle rule, design 9.5).
     bool havePrev;
     uint32_t prevEpoch;

@@ -106,7 +106,15 @@ void Controller::updateFailToCool(bool newOn, const Inputs& in, uint32_t deltaS)
     ftcAlarm_ = false;
     return;
   }
-  // A fall of at least 0.5 C restarts the reference and the timer.
+  // At or below maxSet the box is in range and a slow pull-down is expected, so the timer
+  // and the alarm do not run. The reference follows the temperature for the next check.
+  if (in.tempC <= in.settings.maxSetC) {
+    ftcRefC_ = in.tempC;
+    ftcS_ = 0;
+    ftcAlarm_ = false;
+    return;
+  }
+  // A fall of at least kFailToCoolDropC restarts the reference and the timer.
   if (ftcRefC_ - in.tempC >= cfg::kFailToCoolDropC) {
     ftcRefC_ = in.tempC;
     ftcS_ = 0;
