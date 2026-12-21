@@ -125,6 +125,64 @@ void test_n3_08_theoretical_uses_nominal_until_first_on_sample(void) {
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 40.0f, energy::meanOnPowerW(s));
 }
 
+void test_n3_13_no_control_uses_each_periods_own_mean(void) {
+  // Day 10 ran at 10 W, day 11 at 50 W. Today's No control must use only day 11's mean,
+  // not the mean of both days. Each tick uses the running mean up to that tick:
+  // continuous = 1 h at 10 W + 1 h at the running mean (10 + 50) / 2 = 30 W = 40 Wh.
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 10, true, 10.0f, 3600.0f);
+  energy::tick(s, true, 11, true, 50.0f, 3600.0f);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 50.0, s.today.noControlWh);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 10.0, s.yesterday.noControlWh);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 40.0, s.continuous.noControlWh);
+}
+
+void test_n3_13_period_means_survive_round_trip(void) {
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 10, true, 10.0f, 3600.0f);
+  energy::tick(s, true, 11, true, 50.0f, 1800.0f);
+  char text[cfg::kEnergyRecordCap];
+  TEST_ASSERT_TRUE(energy::encode(s, text, sizeof text) > 0);
+  energy::State r{};
+  TEST_ASSERT_TRUE(energy::decode(text, r));
+  TEST_ASSERT_EQUAL_UINT32(s.today.onSamples, r.today.onSamples);
+  TEST_ASSERT_DOUBLE_WITHIN(0.01, s.today.onPowerSumW, r.today.onPowerSumW);
+  TEST_ASSERT_EQUAL_UINT32(s.yesterday.onSamples, r.yesterday.onSamples);
+  TEST_ASSERT_DOUBLE_WITHIN(0.01, s.yesterday.onPowerSumW, r.yesterday.onPowerSumW);
+  TEST_ASSERT_EQUAL_UINT32(s.continuous.onSamples, r.continuous.onSamples);
+  TEST_ASSERT_DOUBLE_WITHIN(0.01, s.continuous.onPowerSumW, r.continuous.onPowerSumW);
+}
+
+void test_n3_13_no_control_never_below_actual(void) {
+  // 1 h ON at 10 W, then 1 h OFF drawing 20 W. The ON mean (10 W) over 2 h would give 20 Wh,
+  // below the 30 Wh actual, so No control is raised to the actual value.
+  energy::State s{};
+  energy::init(s);
+  energy::tick(s, true, 10, true, 10.0f, 3600.0f);
+  energy::tick(s, true, 10, false, 20.0f, 3600.0f);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 30.0, s.today.actualWh);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 20.0, s.today.noControlWh);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 30.0, energy::displayNoControlWh(s.today));
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 30.0, energy::displayNoControlWh(s.continuous));
+}
+
+void test_n3_13_decode_keeps_stored_no_control_and_displays_actual_floor(void) {
+  energy::State r{};
+  TEST_ASSERT_TRUE(energy::decode("3 100 1 50 5 0 0 0 0 80 2 0 0 0 0 0 0 0 0 0", r));
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 5.0, r.today.noControlWh);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 50.0, energy::displayNoControlWh(r.today));
+}
+
+void test_n3_13_version_two_record_loads_with_zero_period_means(void) {
+  energy::State r{};
+  TEST_ASSERT_TRUE(energy::decode("2 100 1 1.5 2.5 0 0 0 0 80 2 1000 900 800", r));
+  TEST_ASSERT_EQUAL_UINT32(0, r.today.onSamples);
+  TEST_ASSERT_EQUAL_UINT32(0, r.continuous.onSamples);
+  TEST_ASSERT_DOUBLE_WITHIN(0.001, 1.5, r.today.actualWh);
+}
+
 void test_n3_09_reset_sets_write_now_and_caller_clears_it(void) {
   energy::State s{};
   energy::init(s);
@@ -240,7 +298,8 @@ void test_decode_rejects_bad_records_and_keeps_state(void) {
   s.today.actualWh = 7.0;
   const char* bad[] = {
       "",
-      "3 100 1 0 0 0 0 0 0 0 0 0 0 0", // unknown version
+      "4 100 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0", // unknown version
+      "3 100 1 0 0 0 0 0 0 0 0 0 0 0",  // version 3 needs the three period means
       "2 100 1 0 0 0 0 0 0 0 0",       // version 2 needs the three reset times
       "1 100 1 0 0 0 0 0 0 0",         // missing field
       "1 100 1 -5 0 0 0 0 0 0 0",      // negative energy
@@ -354,5 +413,10 @@ int main(void) {
   RUN_TEST(test_n3_12_manual_reset_stamps_only_that_period);
   RUN_TEST(test_persist_round_trip_restores_reset_times);
   RUN_TEST(test_decode_accepts_version_one_record_without_reset_times);
+  RUN_TEST(test_n3_13_no_control_uses_each_periods_own_mean);
+  RUN_TEST(test_n3_13_period_means_survive_round_trip);
+  RUN_TEST(test_n3_13_version_two_record_loads_with_zero_period_means);
+  RUN_TEST(test_n3_13_no_control_never_below_actual);
+  RUN_TEST(test_n3_13_decode_keeps_stored_no_control_and_displays_actual_floor);
   return UNITY_END();
 }

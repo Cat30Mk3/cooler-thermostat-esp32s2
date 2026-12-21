@@ -503,8 +503,9 @@ bool buildEnergyRows(const app::Live& live, char* out, size_t cap) {
     char since[40];
     if (!formatStamp(r.period->sinceUtcS, live, since, sizeof since)) return false;
     j.add("<tr><td>%s<br><small>%s</small></td>", r.name, since);
-    if (!addEnergyCells(j, r.period->actualWh) || !addEnergyCells(j, r.period->noControlWh) ||
-        !addEnergyCells(j, r.period->noControlWh - r.period->actualWh)) {
+    const double noControl = energy::displayNoControlWh(*r.period);
+    if (!addEnergyCells(j, r.period->actualWh) || !addEnergyCells(j, noControl) ||
+        !addEnergyCells(j, noControl - r.period->actualWh)) {
       return false;
     }
     j.add("<td><button type='button' class='btn bk' style='margin:0;padding:6px' "

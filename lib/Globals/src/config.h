@@ -55,10 +55,10 @@ constexpr float kCurrentValidMaxA = 5.0f;         // inclusive, both signs (D-45
 constexpr int kClockMinYear = 2024;
 
 // ---- Energy (design section 10, Phase 3) ------------------------------------
-constexpr float kEnergyNominalOnW = 45.6f;        // 3.8 A x 12 V, used until the first ON sample (A30)
+constexpr float kEnergyNominalOnW = 55.0f;        // measured ON power (~4.5 A x 12.3 V), used until the first ON sample (A30, D-152)
 constexpr uint32_t kEnergyFlushS = 600;           // NVS flush interval, 10 min (Q5, A18)
 constexpr const char* kEnergyNvsKey = "energy";   // one text record, see energy::encode
-constexpr size_t kEnergyRecordCap = 256;          // buffer for the energy record text
+constexpr size_t kEnergyRecordCap = 384;         // buffer for the energy record text
 
 // ---- Minute log (design section 9, Phase 4) ---------------------------------
 constexpr uint32_t kLogRecordsPerFile = 1440;     // one file holds 24 h of minute records (9.2)

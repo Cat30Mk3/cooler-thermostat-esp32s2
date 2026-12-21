@@ -17,16 +17,29 @@ void rollDay(State& s, uint32_t dayIndex, uint32_t nowUtcS) {
   if (dayIndex == s.dayIndex + 1) {
     s.yesterday = s.today;
   } else {
-    s.yesterday = Period{0.0, 0.0, 0};
+    s.yesterday = Period{};
   }
   // Both registers are stamped with the rollover time: yesterday since it became yesterday,
   // and the new today since the day started.
   s.yesterday.sinceUtcS = nowUtcS;
-  s.today = Period{0.0, 0.0, nowUtcS};
+  s.today = Period{};
+  s.today.sinceUtcS = nowUtcS;
   s.dayIndex = dayIndex;
 }
 
+// Mean ON power of one period. Until the period has an ON sample, the lifetime mean is used.
+float periodMeanOnPowerW(const Period& period, const State& s) {
+  if (period.onSamples == 0) {
+    return meanOnPowerW(s);
+  }
+  return static_cast<float>(period.onPowerSumW / static_cast<double>(period.onSamples));
+}
+
 }  // namespace
+
+double displayNoControlWh(const Period& period) {
+  return period.noControlWh < period.actualWh ? period.actualWh : period.noControlWh;
+}
 
 void init(State& s) { s = State{}; }
 
@@ -46,20 +59,24 @@ void tick(State& s, bool clockValid, uint32_t dayIndex, bool cooling, float powe
   const double p = powerW < 0.0f ? 0.0 : static_cast<double>(powerW);
   const double dt = dtS < 0.0f ? 0.0 : static_cast<double>(dtS);
 
-  // The mean is updated before the no-control step, so the step uses this sample too.
+  // The means are updated before the no-control step, so the step uses this sample too.
   if (cooling) {
     s.onPowerSumW += p;
     s.onSamples++;
+    s.today.onPowerSumW += p;
+    s.today.onSamples++;
+    s.continuous.onPowerSumW += p;
+    s.continuous.onSamples++;
   }
-  const double meanW = static_cast<double>(meanOnPowerW(s));
+  const double todayMeanW = static_cast<double>(periodMeanOnPowerW(s.today, s));
+  const double continuousMeanW = static_cast<double>(periodMeanOnPowerW(s.continuous, s));
 
   const double actualWh = p * dt / kSecondsPerHour;
-  const double noControlWh = meanW * dt / kSecondsPerHour;
 
   s.today.actualWh += actualWh;
-  s.today.noControlWh += noControlWh;
+  s.today.noControlWh += todayMeanW * dt / kSecondsPerHour;
   s.continuous.actualWh += actualWh;
-  s.continuous.noControlWh += noControlWh;
+  s.continuous.noControlWh += continuousMeanW * dt / kSecondsPerHour;
 }
 
 float meanOnPowerW(const State& s) {
@@ -69,18 +86,22 @@ float meanOnPowerW(const State& s) {
   return static_cast<float>(s.onPowerSumW / static_cast<double>(s.onSamples));
 }
 
+
 void resetToday(State& s, uint32_t nowUtcS) {
-  s.today = Period{0.0, 0.0, nowUtcS};
+  s.today = Period{};
+  s.today.sinceUtcS = nowUtcS;
   s.writeNow = true;
 }
 
 void resetYesterday(State& s, uint32_t nowUtcS) {
-  s.yesterday = Period{0.0, 0.0, nowUtcS};
+  s.yesterday = Period{};
+  s.yesterday.sinceUtcS = nowUtcS;
   s.writeNow = true;
 }
 
 void resetContinuous(State& s, uint32_t nowUtcS) {
-  s.continuous = Period{0.0, 0.0, nowUtcS};
+  s.continuous = Period{};
+  s.continuous.sinceUtcS = nowUtcS;
   s.writeNow = true;
 }
 
@@ -116,8 +137,10 @@ uint32_t dayIndexFromDate(uint16_t year, uint8_t month, uint8_t day) {
 namespace {
 
 // Record version. Bump it if the field list changes, so an old record is not misread.
-// Version 1 had no reset times; it is still read (the stamps start at 0).
-constexpr unsigned long kRecordVersion = 2;
+// Version 1 had no reset times; version 2 had none for the period means. Both are still read
+// (missing fields start at 0).
+constexpr unsigned long kRecordVersion = 3;
+constexpr unsigned long kRecordVersionStamps = 2;
 constexpr unsigned long kRecordVersionNoStamps = 1;
 
 bool nextDouble(const char*& p, double& v) {
@@ -150,7 +173,8 @@ size_t encode(const State& s, char* out, size_t outSize) {
     return 0;
   }
   const int n = std::snprintf(out, outSize,
-                              "%lu %lu %d %.6f %.6f %.6f %.6f %.6f %.6f %.6f %lu %lu %lu %lu",
+                              "%lu %lu %d %.6f %.6f %.6f %.6f %.6f %.6f %.1f %lu %lu %lu %lu "
+                              "%.1f %lu %.1f %lu %.1f %lu",
                               kRecordVersion, static_cast<unsigned long>(s.dayIndex),
                               s.dayKnown ? 1 : 0, s.today.actualWh, s.today.noControlWh,
                               s.yesterday.actualWh, s.yesterday.noControlWh,
@@ -158,7 +182,11 @@ size_t encode(const State& s, char* out, size_t outSize) {
                               static_cast<unsigned long>(s.onSamples),
                               static_cast<unsigned long>(s.today.sinceUtcS),
                               static_cast<unsigned long>(s.yesterday.sinceUtcS),
-                              static_cast<unsigned long>(s.continuous.sinceUtcS));
+                              static_cast<unsigned long>(s.continuous.sinceUtcS),
+                              s.today.onPowerSumW, static_cast<unsigned long>(s.today.onSamples),
+                              s.yesterday.onPowerSumW, static_cast<unsigned long>(s.yesterday.onSamples),
+                              s.continuous.onPowerSumW,
+                              static_cast<unsigned long>(s.continuous.onSamples));
   if (n < 0 || static_cast<size_t>(n) >= outSize) {
     return 0;
   }
@@ -178,7 +206,8 @@ bool decode(const char* text, State& s) {
   unsigned long yesterdaySince = 0;
   unsigned long continuousSince = 0;
   State t{};
-  if (!nextUlong(p, version) || (version != kRecordVersion && version != kRecordVersionNoStamps)) {
+  if (!nextUlong(p, version) || (version != kRecordVersion && version != kRecordVersionStamps &&
+                                 version != kRecordVersionNoStamps)) {
     return false;
   }
   if (!nextUlong(p, dayIndex)) return false;
@@ -190,8 +219,16 @@ bool decode(const char* text, State& s) {
     return false;
   }
   if (!nextUlong(p, onSamples)) return false;
-  if (version == kRecordVersion) {
+  if (version >= kRecordVersionStamps) {
     if (!nextUlong(p, todaySince) || !nextUlong(p, yesterdaySince) || !nextUlong(p, continuousSince)) {
+      return false;
+    }
+  }
+  double todaySum = 0.0, yestSum = 0.0, contSum = 0.0;
+  unsigned long todayCount = 0, yestCount = 0, contCount = 0;
+  if (version == kRecordVersion) {
+    if (!nextDouble(p, todaySum) || !nextUlong(p, todayCount) || !nextDouble(p, yestSum) ||
+        !nextUlong(p, yestCount) || !nextDouble(p, contSum) || !nextUlong(p, contCount)) {
       return false;
     }
   }
@@ -200,9 +237,12 @@ bool decode(const char* text, State& s) {
 
   t.dayIndex = static_cast<uint32_t>(dayIndex);
   t.dayKnown = dayKnown == 1;
-  t.today = Period{todayA, todayN, static_cast<uint32_t>(todaySince)};
-  t.yesterday = Period{yestA, yestN, static_cast<uint32_t>(yesterdaySince)};
-  t.continuous = Period{contA, contN, static_cast<uint32_t>(continuousSince)};
+  t.today = Period{todayA, todayN, static_cast<uint32_t>(todaySince), todaySum,
+                   static_cast<uint32_t>(todayCount)};
+  t.yesterday = Period{yestA, yestN, static_cast<uint32_t>(yesterdaySince), yestSum,
+                       static_cast<uint32_t>(yestCount)};
+  t.continuous = Period{contA, contN, static_cast<uint32_t>(continuousSince), contSum,
+                        static_cast<uint32_t>(contCount)};
   t.onPowerSumW = sum;
   t.onSamples = static_cast<uint32_t>(onSamples);
   t.writeNow = false;

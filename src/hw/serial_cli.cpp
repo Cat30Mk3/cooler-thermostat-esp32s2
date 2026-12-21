@@ -86,6 +86,7 @@ void printHelp() {
   Serial.println("  cal save                  apply the fit and store calibration in NVS");
   Serial.println("  cal default               calibration to gain 1, offset 0 (run cal save to store)");
   Serial.println("  heap                      free heap, lowest since boot, largest free block");
+  Serial.println("  energy                    energy totals (Wh) and the ON-power mean inputs");
 #ifdef TEST_BUILD
   Serial.println("  wdt-hang                  stop feeding the watchdog (TEST build)");
   Serial.println("  lvc-sim <volts>|off       simulate the 12 V reading for LVC (TEST build)");
@@ -194,6 +195,15 @@ void Console::runLine(char* line) {
     Serial.printf("heap free=%u min=%u largest=%u\n", static_cast<unsigned>(ESP.getFreeHeap()),
                   static_cast<unsigned>(ESP.getMinFreeHeap()),
                   static_cast<unsigned>(ESP.getMaxAllocHeap()));
+  } else if (strcmp(cmd, "energy") == 0) {
+    const energy::State& e = live_.energyTotals;
+    Serial.printf("energy today actual=%.6f nocontrol=%.6f\n", e.today.actualWh, e.today.noControlWh);
+    Serial.printf("energy yesterday actual=%.6f nocontrol=%.6f\n", e.yesterday.actualWh,
+                  e.yesterday.noControlWh);
+    Serial.printf("energy continuous actual=%.6f nocontrol=%.6f\n", e.continuous.actualWh,
+                  e.continuous.noControlWh);
+    Serial.printf("energy onPowerSumW=%.6f onSamples=%lu mean=%.6f\n", e.onPowerSumW,
+                  static_cast<unsigned long>(e.onSamples), static_cast<double>(energy::meanOnPowerW(e)));
 #ifdef TEST_BUILD
   } else if (strcmp(cmd, "wdt-hang") == 0) {
     live_.wdtHang = true;

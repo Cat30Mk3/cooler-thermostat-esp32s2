@@ -9,9 +9,11 @@
 namespace energy {
 
 struct Period {
-  double actualWh;     // measured 12 V feed energy (A28)
-  double noControlWh;  // mean measured ON power x elapsed time (A19)
-  uint32_t sinceUtcS;  // UTC unix time the period was last reset or rolled over (0 = not set)
+  double actualWh;       // measured 12 V feed energy (A28)
+  double noControlWh;    // mean measured ON power of this period x elapsed time (A19)
+  uint32_t sinceUtcS;    // UTC unix time the period was last reset or rolled over (0 = not set)
+  double onPowerSumW;    // sum of ON power samples in this period (cleared with the period)
+  uint32_t onSamples;    // count of ON power samples in this period (cleared with the period)
 };
 
 struct State {
@@ -20,8 +22,8 @@ struct State {
   Period today;
   Period yesterday;
   Period continuous;
-  double onPowerSumW;  // sum of measured ON power samples, for the mean (not reset)
-  uint32_t onSamples;  // count of ON samples (not reset)
+  double onPowerSumW;  // sum of measured ON power samples since first use (not reset); fallback mean
+  uint32_t onSamples;  // count of those ON samples (not reset)
   bool writeNow;       // set by a reset; the caller saves to NVS at once, then clears it
 };
 
@@ -34,8 +36,13 @@ void init(State& s);
 void tick(State& s, bool clockValid, uint32_t dayIndex, bool cooling, float powerW, float dtS,
           uint32_t nowUtcS = 0);
 
-// Mean measured ON power, or kEnergyNominalOnW until the first ON sample (A30).
+// Lifetime mean measured ON power, or kEnergyNominalOnW until the first ON sample (A30).
+// Used only as the fallback for a period that has no ON sample yet.
 float meanOnPowerW(const State& s);
+
+// No control as shown on the page and serial output. Never below Actual (D-151). The stored
+// noControlWh keeps the full estimate, so a reading above the mean is not lost.
+double displayNoControlWh(const Period& period);
 
 // Clears the actual and no-control totals for one period only (N3-04) and stamps it with
 // nowUtcS. Each sets writeNow.
