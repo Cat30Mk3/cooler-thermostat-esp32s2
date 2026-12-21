@@ -10,9 +10,11 @@ This is a PlatformIO-compatible version of the matrixClock project, migrated fro
 <img width="45%"  alt="Menu Page" src=images\Cooler-Menu.png />
 </p>
 <p align="center">
+<img width="45%" width="503" height="797" alt="Trend" src=images\Cooler-Trend.png />
+</p>
+<p align="center">
 <img width="45%" width="973" height="1521" alt="Energy Meters" src=images\Cooler-Energy-Meters.png/>
-<img width="45%" width="503" height="797" alt="IMG_14_06" src=images/IMG_14_06.png  />
-<img width="45%" width="1645" height="1125" alt="IMG_14_07" src=images/img_14_07.jpg />
+<img width="45%" width="1645" height="1125" alt="OTA" src=images\Cooler-OTA.png/>
 </p>
 <p align="center">
 <img width="45%"  alt="ESP32 S2 PCB" src=images\cooler-thermostat-pcb.jpg/>
