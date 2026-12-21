@@ -20,6 +20,7 @@ This is a PlatformIO-compatible version of the matrixClock project, migrated fro
 <img width="45%"  alt="ESP32 S2 PCB" src=images\cooler-thermostat-pcb.jpg/>
 <img width="45%"  alt="LCD PB PCB" src=images\cooler-thermostat-led-pcb.jpg/>
 </p>
+
 ## Features
 - **Cooler Thermostat - ESP32 S2**: integrated Active Portal Web Site
 - auto cooling to setpoint with hysterisis
@@ -33,4 +34,5 @@ This is a PlatformIO-compatible version of the matrixClock project, migrated fro
 - remote USB (extended Boot & Reset PB) Program Upgrade and
 - Over-The-Air Program Upgrade 
 
-  
+
+
