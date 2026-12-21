@@ -18,7 +18,7 @@ This is a PlatformIO-compatible version of the matrixClock project, migrated fro
 </p>
 <p align="center">
 <img width="45%"  alt="ESP32 S2 PCB" src=images\cooler-thermostat-pcb.jpg/>
-<img width="45%"  alt="Menu Page" src=images\cooler thermostat led pcb.jpg/>
+<img width="45%"  alt="LCD PB PCB" src=images\cooler-thermostat-led-pcb.jpg/>
 </p>
 ## Features
 - **LED Matrix Display**: Supports two display panel configurations: 1x4 (4) and 2x8 (16) 8x8 led matrix modules
