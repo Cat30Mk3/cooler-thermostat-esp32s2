@@ -25,6 +25,7 @@
 #include "ota_check.h"
 #include "scheduler.h"
 #include "settings.h"
+#include "startup_indicator.h"
 #include "timezone.h"
 #include "wdt_latch.h"
 
@@ -47,6 +48,10 @@ scheduler::PeriodicTask g_energyTask(cfg::kEnergyPeriodMs, 0);
 scheduler::PeriodicTask g_logTask(cfg::kLogSamplePeriodMs, 0);
 scheduler::PeriodicTask g_alarmTask(cfg::kAlarmLedPeriodMs, 0);
 scheduler::PeriodicTask g_statusTask(cfg::kSerialStatusPeriodMs, 0);
+// Startup indicator (enhancement 001): time setup() finished, and whether the indicator still
+// owns the red and yellow LEDs.
+uint32_t g_initDoneMs = 0;
+bool g_startupLedsOwned = false;
 wdt_latch::Latch g_wdtLatch;
 wdt_latch::GapMonitor g_feedGap;
 #ifdef TEST_BUILD
@@ -358,6 +363,9 @@ void setup() {
     }
   }
 
+  g_initDoneMs = millis();
+  g_startupLedsOwned = true;
+
   Serial.println("Type help for commands.");
 }
 
@@ -391,7 +399,17 @@ void loop() {
   if (g_controlTask.due(now)) runControl(now);
   if (g_energyTask.due(now)) runEnergy(now);
   if (g_logTask.due(now)) runLog(now);
-  if (g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));
+  // Startup indicator (enhancement 001): owns both LEDs for the hold period. The AP LED is
+  // then set back to the AP state, because web code only writes it when the AP opens or closes.
+  const bool startupActive = startup_indicator::active(now, g_initDoneMs);
+  if (startupActive) {
+    board_io::setAlarmLed(startup_indicator::redOn(now, g_initDoneMs));
+    board_io::setApLed(startup_indicator::yellowOn(now, g_initDoneMs));
+  } else if (g_startupLedsOwned) {
+    g_startupLedsOwned = false;
+    board_io::setApLed(g_apSession.isOpen());
+  }
+  if (!startupActive && g_alarmTask.due(now)) board_io::setAlarmLed(alarm_led::ledOn(g_live.out.alarms, now));
 #ifdef TEST_BUILD
   if (g_heartbeatTask.due(now)) {
     g_heartbeatOn = !g_heartbeatOn;

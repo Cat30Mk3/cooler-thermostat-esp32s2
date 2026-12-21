@@ -12,7 +12,7 @@ namespace cfg {
 #ifdef TEST_BUILD
 #define CT_FW_VERSION "0.4.1-TEST"
 #else
-#define CT_FW_VERSION "0.5.3"
+#define CT_FW_VERSION "0.6.0"
 #endif
 constexpr const char* kFwVersion = CT_FW_VERSION;
 constexpr const char* kProjectName = "Cooler Thermostat";
@@ -121,6 +121,12 @@ constexpr float kLvcEntryStepV = 0.1f;           // typed lvcCut and lvcRestore 
 constexpr uint32_t kAlarmBlinkOnMs = 250;
 constexpr uint32_t kAlarmBlinkOffMs = 250;
 constexpr uint32_t kAlarmPauseMs = 2000;
+
+// ---- Startup indicator (enhancement 001) ------------------------------------
+// After setup(), red and yellow alternate for kStartupHoldMs, then the LEDs follow their
+// normal rules. Each colour is on for kStartupStepMs, in the order red, off, yellow, off.
+constexpr uint32_t kStartupStepMs = 500;
+constexpr uint32_t kStartupHoldMs = 5000;
 
 // ---- Scheduler periods (design section 3), milliseconds ---------------------
 constexpr uint32_t kSensorRequestMs = 2000;

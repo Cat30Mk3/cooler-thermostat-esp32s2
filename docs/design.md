@@ -24,7 +24,7 @@ Pins used:
 |---|---|---|
 | AP trigger button | 37 | INPUT_PULLUP, active LOW, FALLING interrupt |
 | Built-in LED | 15 | heartbeat, 1 Hz, TEST build only (D-74) |
-| Red alarm LED | 21 | coded flashes (section 7) |
+| Red alarm LED | 21 | coded flashes (section 7). At boot, alternates with yellow for 5 s (startup indicator, D-153) |
 | Yellow AP LED | 17 | on while the AP is open |
 | MOSFET gate | 36 | 150 Ω series, 10 kΩ gate-to-source pull-down. IRLZ44N low-side. |
 | Blue cooling LED | none | in the MOSFET drain circuit, lit whenever the MOSFET conducts (D-08) |
