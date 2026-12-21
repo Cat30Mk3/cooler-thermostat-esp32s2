@@ -12,6 +12,7 @@ Each enhancement gets a GitHub issue and a short design record in this folder.
 6. **Log.** Add a row to `docs/decisions.md` (decision, alternatives, reason, what is still unverified) and update `docs/design.md` where the design changed.
 7. **Verify.** Build the firmware with zero project warnings. Record what was compiled, unit tested, and verified on hardware. The user flashes the board.
 8. **Commit.** Commit only when the user asks. Reference the enhancement number and issue in the message.
+9. **Close the issue.** Put `Closes #NNN` in the commit message (for `main`) or in the pull request description (for a `feature/` branch). GitHub closes the issue when that commit or PR reaches `main`. Keywords on other branches do nothing. The issue must be in the same repository, and the keyword must sit directly before the number. Check the message before pushing, because the push triggers the close.
 
 ## Template
 
