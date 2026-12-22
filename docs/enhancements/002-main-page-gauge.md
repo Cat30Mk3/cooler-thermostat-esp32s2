@@ -57,4 +57,5 @@ The design is proposed and awaits your approval before firmware is written (proj
 - Font: Arial bold is used, not the Victron font. Rendering differs slightly from the Victron look, and the iPad font list is unverified. An embedded font is deferred.
 - The `/status` buffer (1024 bytes) is estimated at about 740 bytes worst case, not measured. Overflow returns HTTP 500 and does not corrupt memory.
 - The legacy main page is kept as an unused constant (`kMainPageLegacy`). It is not routed.
+- **Follow-up (user decision, 2026-12-21):** run the new main page for a while, then remove `kMainPageLegacy` in `src/hw/web_portal.cpp` and this note. Do it as a separate small commit.
 - Version bump to 0.7.0 is pending the user's decision.
