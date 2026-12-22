@@ -46,7 +46,7 @@ This ptoject is an embedded thermostat system for the MobiCool Portable Cooler u
 - Over-The-Air program updating 
 
 ## Components
-- Wemos LoLin ESP32 S2 Mini
+- Wemos LoLin ESP32 S2 Mini microcontroller 
 - DS18B20 temperature sensor
 - ACS712T Current Sensor
 - DS3231 Battery-backed real time clock
