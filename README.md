@@ -6,7 +6,7 @@ This is a PlatformIO-compatible version of the matrixClock project, migrated fro
 <img width="45%"  alt="Custom Avalon Cool Status Panel " src=images\cooler-control-panel.jpeg />
 </p>  
 <p align="center">
-<img width="45%"  alt="Main Page" src=images\Cooler-Main-redesign.png />
+<img width="45%"  alt="Main Page" src=images\Cooler-Main.png />
 <img width="45%" width="503" height="797" alt="Trend" src=images\Cooler-Trend.png />
 </p>
 <p align="center">
