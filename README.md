@@ -1,8 +1,11 @@
 # Cooler Thermostat - "Avalon Cool"
 
-An embedded thermostat system for the MobiCool Portable Cooler based on ESP32 S2.
-The system provides a setpoint cooling algorithm with hysteresis replacing the original always-on design.
-Energy monitoring, trending and datalogging features allow advanced analysis and tuning of the cooling function.
+This ptoject is an embedded thermostat system for the MobiCool Portable Cooler used on our sailboat Avalon.
+- The system provides a setpoint cooling algorithm with hysteresis replacing the original always-on design.
+- The system improves energy efficiency and prevents freeze up due to over cooling.
+- Safety features protect against battery depletion and failure of the cooling equipment.
+- Energy monitoring, trending and datalogging features allow advanced analysis and tuning of the cooling function.
+- Active Portal WiFi access provides status, monitoring, and parameter adjustment as well as over-the-air program updating.
 
 <p align="center">
 <img width="45%"  alt="MobiCool" src=images\mobicool.jpeg />
@@ -25,7 +28,7 @@ Energy monitoring, trending and datalogging features allow advanced analysis and
 </p>
 
 ## Features
-- **Cooler Thermostat - ESP32 S2**: integrated Active Portal Web Site
+- **Cooler Thermostat - ESP32 S2 Mini**: integrated Active Portal Web Site
 - auto cooling to setpoint with hysteresis
 - customizable multi parameter Trend Charting and statistics
 - Energy Metering and Calculated Savings compared to Constant On operation
