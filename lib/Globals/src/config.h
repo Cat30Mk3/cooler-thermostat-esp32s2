@@ -12,7 +12,7 @@ namespace cfg {
 #ifdef TEST_BUILD
 #define CT_FW_VERSION "0.4.1-TEST"
 #else
-#define CT_FW_VERSION "0.6.0"
+#define CT_FW_VERSION "0.7.0"
 #endif
 constexpr const char* kFwVersion = CT_FW_VERSION;
 constexpr const char* kProjectName = "Cooler Thermostat";
@@ -127,6 +127,12 @@ constexpr uint32_t kAlarmPauseMs = 2000;
 // normal rules. Each colour is on for kStartupStepMs, in the order red, off, yellow, off.
 constexpr uint32_t kStartupStepMs = 500;
 constexpr uint32_t kStartupHoldMs = 5000;
+
+// ---- Main page gauge (enhancement 002) --------------------------------------
+// Arc span in degrees, with the gap at the bottom. The pointer starts at kGaugeStartDeg
+// (lowHard, 7:30 o'clock) and sweeps clockwise to kGaugeStartDeg + kGaugeSweepDeg (highHard).
+constexpr float kGaugeSweepDeg = 270.0f;
+constexpr float kGaugeStartDeg = -kGaugeSweepDeg / 2.0f;
 
 // ---- Scheduler periods (design section 3), milliseconds ---------------------
 constexpr uint32_t kSensorRequestMs = 2000;
