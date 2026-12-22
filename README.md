@@ -45,5 +45,11 @@ This ptoject is an embedded thermostat system for the MobiCool Portable Cooler u
 - remote USB (extended Boot & Reset PB) Program Upgrade and
 - Over-The-Air Program Upgrade 
 
-
+## Components
+- Wemos LoLin ESP32 S2 Mini
+- DS18B20 temperature sensor
+- ACS712T Current Sensor
+- DS3231 Battery-backed real time clock
+- LM2596 adjustable voltage regulator
+- IRLZ44N N-channel Power MOS FET
 
