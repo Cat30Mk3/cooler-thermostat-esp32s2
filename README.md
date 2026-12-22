@@ -42,8 +42,8 @@ This ptoject is an embedded thermostat system for the MobiCool Portable Cooler u
 - settable safety cut offs: low and high temperature, low voltage cutoffs with auto reset
 - LED status / alarm panel
 - USB Command Line Interface for diagnostics and ADC calibration
-- remote USB (extended USB,  Boot & Reset PBs) for Program Upgrade and Diagnostics
-- Over-The-Air for Program Upgrade 
+- remote USB (extended USB,  Boot & Reset PBs) for program updating and serial command line interface
+- Over-The-Air program updating 
 
 ## Components
 - Wemos LoLin ESP32 S2 Mini
