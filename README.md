@@ -1,29 +1,40 @@
 # Cooler Thermostat - "Avalon Cool"
 
-This is a PlatformIO-compatible version of the matrixClock project, migrated from Arduino IDE.
+This ptoject is an embedded thermostat system for the MobiCool Portable Cooler used on our sailboat Avalon.
+- The system provides a setpoint cooling algorithm with hysteresis replacing the original always-on design.
+- The system improves energy efficiency and prevents freeze up due to over cooling.
+- Safety features protect against battery depletion and failure of the cooling equipment.
+- Energy monitoring, trending and datalogging features allow advanced analysis and tuning of the cooling function.
+- Active Portal WiFi access provides status, monitoring, and parameter adjustment as well as over-the-air program updating.
+
 <p align="center">
-<img width="45%"  alt="MobiCool" src=images\mobicool.jpeg />
-<img width="45%"  alt="Custom Avalon Cool Status Panel " src=images\cooler-control-panel.jpeg />
-</p>  
-<p align="center">
-<img width="45%"  alt="Main Page" src=images\Cooler-Main-redesign.png />
-<img width="45%" width="503" height="797" alt="Trend" src=images\Cooler-Trend.png />
+  <img align="middle" width="45%" alt="MobiCool" src="images/mobicool.jpeg" />
+  <img align="middle" width="45%" alt="Custom Avalon Cool Status Panel" src="images/cooler-control-panel.jpeg" />
 </p>
+
+<p align="center">
+  <img align="top" width="45%" alt="Main Page" src="images/Cooler-Main.png" />
+  <img align="top" width="45%" alt="Trend" src="images/Cooler-Trend.png" />
+</p>
+
 <p align="center">
 <img width="45%" width="973" height="1521" alt="Energy Meters" src=images\Cooler-Energy-Meters.png/>
 </p>
+
+
 <p align="center">
-<img width="45%"  alt="Menu Page" src=images\Cooler-Menu.png />
-<img width="45%" width="1645" height="1125" alt="OTA" src=images\Cooler-OTA.png/>
+  <img align="top" width="45%"  alt="Menu Page" src=images\Cooler-Menu.png />
+  <img align="top" width="45%" alt="OTA" src=images\Cooler-OTA.png/>
 </p>
+
 <p align="center">
-<img width="45%"  alt="ESP32 S2 PCB" src=images\cooler-thermostat-pcb.jpg/>
-<img width="45%"  alt="LCD PB PCB" src=images\cooler-thermostat-led-pcb.jpg/>
+  <img align="top" width="45%"  alt="ESP32 S2 PCB" src=images\cooler-thermostat-pcb.jpg/>
+  <img align="top" width="45%" alt="LCD PB PCB" src=images\cooler-thermostat-led-pcb.jpg/>
 </p>
 
 ## Features
-- **Cooler Thermostat - ESP32 S2**: integrated Active Portal Web Site
-- auto cooling to setpoint with hysterisis
+- **Cooler Thermostat - ESP32 S2 Mini**: integrated Active Portal Web Site
+- auto cooling to setpoint with hysteresis
 - customizable multi parameter Trend Charting and statistics
 - Energy Metering and Calculated Savings compared to Constant On operation
 - data logging and csv export with date and time stamp
@@ -34,5 +45,11 @@ This is a PlatformIO-compatible version of the matrixClock project, migrated fro
 - remote USB (extended Boot & Reset PB) Program Upgrade and
 - Over-The-Air Program Upgrade 
 
-
+## Components
+- Wemos LoLin ESP32 S2 Mini
+- DS18B20 temperature sensor
+- ACS712T Current Sensor
+- DS3231 Battery-backed real time clock
+- LM2596 adjustable voltage regulator
+- IRLZ44N N-channel Power MOS FET
 
