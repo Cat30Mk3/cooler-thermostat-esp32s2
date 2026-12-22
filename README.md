@@ -41,7 +41,7 @@ This ptoject is an embedded thermostat system for the MobiCool Portable Cooler u
 - battery backed up real time clock and reset capability - multi time zones / DST
 - settable safety cut offs: low and high temperature, low voltage cutoffs with auto reset
 - LED status / alarm panel
-- Diagnostic USB Command Line Interface
+- USB Command Line Interface for diagnostics and ADC calibration
 - remote USB (extended USB,  Boot & Reset PBs) for Program Upgrade and Diagnostics
 - Over-The-Air for Program Upgrade 
 
