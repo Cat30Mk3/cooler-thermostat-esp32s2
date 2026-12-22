@@ -530,7 +530,7 @@ Reporting a change in the law: a DST change does not need a firmware change if t
 | Page | Phase | Content |
 |---|---|---|
 | Login | 2 | PIN entry |
-| Main | 2 | live temperature, 12 V, current, power, cooling state, mode and manualOn, **expandable alarm list** (11.3); Menu button only |
+| Main | 2 | 270 degree gauge (enhancement 002, D-154): black pointer for the live temperature (one decimal in the centre), coloured pointers for minSet, maxSet, lowHard and highHard, with a limit table; 12 V, current, power, cooling state, mode and manualOn, clock, **expandable alarm list** (11.3); Menu button only. Polls `/status` every 2 s |
 | Menu | 2 | links to the settings pages, Energy, Trend, System and Maintenance; Save & Exit and Cancel & Exit are disabled unless there are pending changes, otherwise plain Exit is enabled (11.4). Built so new entries can be added later |
 | System | 2 | health line (`GAP=`, RAM since boot); lvcCut, lvcRestore and AP timeout (minutes, default 60); Apply, Reboot (with confirmation), Factory Reset and Menu buttons |
 | Temperature settings | 2 | min and max setpoints, mode, manual ON/OFF, temperature offset, hard limits, LVC cut-off and restore; Apply and Menu buttons (11.4, 11.5) |
