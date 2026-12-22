@@ -29,7 +29,7 @@ This ptoject is an embedded thermostat system for the MobiCool Portable Cooler u
 
 <p align="center">
   <img align="top" width="45%"  alt="ESP32 S2 PCB" src=images\cooler-thermostat-pcb.jpg/>
-  <img align="top" width="45%" alt="LCD PB PCB" src=images\cooler-thermostat-led-pcb.jpg/>
+  <img align="top" width="45%" alt="Serial CLI" src=images\Cooler-serial-CLI.png/>
 </p>
 
 ## Features
@@ -41,9 +41,9 @@ This ptoject is an embedded thermostat system for the MobiCool Portable Cooler u
 - battery backed up real time clock and reset capability - multi time zones / DST
 - settable safety cut offs: low and high temperature, low voltage cutoffs with auto reset
 - LED status / alarm panel
-- command line diagnostic Serial output
-- remote USB (extended Boot & Reset PB) Program Upgrade and
-- Over-The-Air Program Upgrade 
+- Diagnostic USB Command Line Interface
+- remote USB (extended USB,  Boot & Reset PBs) for Program Upgrade and Diagnostics
+- Over-The-Air for Program Upgrade 
 
 ## Components
 - Wemos LoLin ESP32 S2 Mini
