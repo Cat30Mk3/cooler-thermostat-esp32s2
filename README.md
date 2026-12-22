@@ -1,6 +1,9 @@
 # Cooler Thermostat - "Avalon Cool"
 
-This is a PlatformIO-compatible version of the matrixClock project, migrated from Arduino IDE.
+An embedded thermostat system for the MobiCool Portable Cooler based on ESP32 S2.
+The system provides a setpoint cooling algorithm with hysteresis replacing the original always-on design.
+Energy monitoring, trending and datalogging features allow advanced analysis and tuning of the cooling function.
+
 <p align="center">
 <img width="45%"  alt="MobiCool" src=images\mobicool.jpeg />
 <img width="45%"  alt="Custom Avalon Cool Status Panel " src=images\cooler-control-panel.jpeg />
@@ -23,7 +26,7 @@ This is a PlatformIO-compatible version of the matrixClock project, migrated fro
 
 ## Features
 - **Cooler Thermostat - ESP32 S2**: integrated Active Portal Web Site
-- auto cooling to setpoint with hysterisis
+- auto cooling to setpoint with hysteresis
 - customizable multi parameter Trend Charting and statistics
 - Energy Metering and Calculated Savings compared to Constant On operation
 - data logging and csv export with date and time stamp
