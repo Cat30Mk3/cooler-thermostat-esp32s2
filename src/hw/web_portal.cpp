@@ -303,14 +303,18 @@ constexpr char kFactoryTemplate[] = R"HTML(<!doctype html><html><head><meta char
 
 // Main page (enhancement 002): 270 degree analog gauge with the limits, then the status table.
 // The browser only places the pointers from the angles in /status and fills in the values.
-constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Main</title><style>body{font-family:Arial,Helvetica,sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}h2{color:#333;margin:14px 14px 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bk{background:#888;}.lm td,.lm td:first-child{color:#fff;font-weight:bold;border-bottom:0;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.gv{font-family:Arial,Helvetica,sans-serif;font-weight:bold;}svg{display:block;margin:0 auto;width:100%;max-width:300px;}</style></head><body><div class='c'><h1>Cooler Main</h1><div class='bdy'>
-<svg viewBox='0 0 300 250'>
+constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Main</title><style>body{font-family:Arial,Helvetica,sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}h2{color:#333;margin:14px 14px 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bk{background:#888;}.lm td,.lm td:first-child{color:#fff;font-weight:bold;border-bottom:0;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.gv{font-family:Arial,Helvetica,sans-serif;font-weight:bold;}.gl{font-family:Arial,Helvetica,sans-serif;font-weight:normal;}svg{display:block;margin:0 auto;width:100%;max-width:440px;}</style></head><body><div class='c'><h1>Cooler Main</h1><div class='bdy'>
+<svg viewBox='-90 0 480 270'>
 <path d='M65.15 234.85 A120 120 0 1 1 234.85 234.85' fill='none' stroke='#bbb' stroke-width='10'/>
 <g id='pLow' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#1565c0'/></g>
 <g id='pHigh' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#c62828'/></g>
 <g id='pMin' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#2e7d32'/></g>
 <g id='pMax' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#ef6c00'/></g>
 <g id='pAct' transform='rotate(-135 150 150)'><polygon points='150,40 143,66 157,66' fill='#000'/></g>
+<g id='lb-min' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='12' fill='#333'>minSet</text><text class='gv ln' font-size='15' fill='#222'>--</text></g>
+<g id='lb-max' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='12' fill='#333'>maxSet</text><text class='gv ln' font-size='15' fill='#222'>--</text></g>
+<g id='lb-low' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='12' fill='#333'>low limit</text><text class='gv ln' font-size='15' fill='#222'>--</text></g>
+<g id='lb-high' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='12' fill='#333'>high limit</text><text class='gv ln' font-size='15' fill='#222'>--</text></g>
 <text class='gv' x='150' y='158' text-anchor='middle' font-size='48' fill='#222' id='tv'>--</text>
 <text class='gv' x='150' y='186' text-anchor='middle' font-size='20' fill='#555'>&deg;C</text>
 </svg>
@@ -335,6 +339,40 @@ constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='ut
 <script>
 function f(v,d,u){return v===null?'--':v.toFixed(d)+u;}
 function rot(id,a){document.getElementById(id).setAttribute('transform','rotate('+a+' 150 150)');}
+// Limit labels beside the pointers. Left-side labels (angle below 0) read word then value, right-side read value then word.
+const LB=[{id:'min',word:'minSet',ang:'aMin',val:'minSet'},{id:'max',word:'maxSet',ang:'aMax',val:'maxSet'},
+{id:'low',word:'low limit',ang:'aLow',val:'lowHard'},{id:'high',word:'high limit',ang:'aHigh',val:'highHard'}];
+const LH=22,LV=3,LG=6,LP=5,LS=4,LR=140,LMIN=LH/2+2,LMAX=270-LH/2-2;
+// Keeps labels on one side in order and at least one box apart, moving them back inside the viewBox if needed.
+function spread(list){
+  const step=LH+LV,n=list.length;
+  if(!n)return;
+  for(let i=1;i<n;i++)if(list[i].yc<list[i-1].yc+step)list[i].yc=list[i-1].yc+step;
+  if(list[n-1].yc>LMAX){list[n-1].yc=LMAX;for(let i=n-2;i>=0;i--)if(list[i].yc>list[i+1].yc-step)list[i].yc=list[i+1].yc-step;}
+  if(list[0].yc<LMIN){list[0].yc=LMIN;for(let i=1;i<n;i++)if(list[i].yc<list[i-1].yc+step)list[i].yc=list[i-1].yc+step;}
+}
+function drawLabels(s){
+  const items=[];
+  for(const b of LB){
+    const g=document.getElementById('lb-'+b.id),a=s[b.ang],v=s[b.val];
+    if(a==null||v==null){g.style.display='none';continue;}
+    g.style.display='';
+    const wt=g.querySelector('.lw'),nt=g.querySelector('.ln');
+    nt.textContent=v.toFixed(1);
+    const ww=wt.getComputedTextLength(),nw=nt.getComputedTextLength(),r=a*Math.PI/180;
+    const ty=150-LR*Math.cos(r);
+    items.push({g,wt,nt,ww,nw,W:ww+nw+LS+2*LP,a,tx:150+LR*Math.sin(r),ty,yc:ty});
+  }
+  const left=items.filter(o=>o.a<0).sort((p,q)=>p.yc-q.yc),right=items.filter(o=>o.a>=0).sort((p,q)=>p.yc-q.yc);
+  spread(left);spread(right);
+  for(const o of items){
+    const isLeft=o.a<0,x0=isLeft?o.tx-LG-o.W:o.tx+LG;
+    const rect=o.g.querySelector('.lr');
+    rect.setAttribute('x',x0);rect.setAttribute('y',o.yc-LH/2);rect.setAttribute('width',o.W);rect.setAttribute('height',LH);
+    o.wt.setAttribute('x',isLeft?x0+LP:x0+LP+o.nw+LS);o.wt.setAttribute('y',o.yc+4.3);
+    o.nt.setAttribute('x',isLeft?x0+LP+o.ww+LS:x0+LP);o.nt.setAttribute('y',o.yc+5.3);
+  }
+}
 async function poll(){
   try{
     const r=await fetch('/status',{cache:'no-store'});
@@ -345,6 +383,7 @@ async function poll(){
     document.getElementById('pAct').style.display=hasT?'':'none';
     if(hasT)rot('pAct',s.aTemp);
     rot('pMin',s.aMin);rot('pMax',s.aMax);rot('pLow',s.aLow);rot('pHigh',s.aHigh);
+    drawLabels(s);
     document.getElementById('lMin').textContent=f(s.minSet,2,'\u00B0C');
     document.getElementById('lMax').textContent=f(s.maxSet,2,'\u00B0C');
     document.getElementById('lLow').textContent=f(s.lowHard,2,'\u00B0C');
