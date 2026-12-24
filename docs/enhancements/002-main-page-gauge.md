@@ -1,9 +1,9 @@
 # Enhancement 002: Main page graphical temperature gauge
 
 - **Issue:** [#2 Improve Main Page - adding graphical temperature gauge](https://github.com/Cat30Mk3/cooler-thermostat-esp32s2/issues/2)
-- **Status:** implemented, awaiting device check (font: Arial bold)
+- **Status:** revision 1 implemented (limit labels replace the limit table); awaiting device check of the removed table
 - **Version:** 0.7.0 (proposed)
-- **Branch:** feature/002-main-page-gauge
+- **Branch:** feature/002-main-page-gauge (revision 1 on feature/002-gauge-labels)
 
 ## Problem
 
@@ -14,8 +14,8 @@ The main page is functional but does not show the cooling status at a glance. It
 Replace the main page with a 270 degree analog gauge plus the existing tabular values. Inspired by the Victron Connect BMV-712 and Meater apps.
 
 - Actual temperature: a black triangular pointer inside the arc, updated every 2 s (the existing poll rate). Centre text shows the value to one decimal place, large, with the unit "°C" below it.
-- Limits: coloured triangular pointers outside the arc. minSet green, maxSet orange, lowHard blue, highHard red.
-- Limit table below the gauge, each row with a background in the matching colour.
+- Limits: coloured triangular pointers outside the arc. minSet green, maxSet orange, lowHard blue, highHard red. (Revision 1: boxed value labels beside each pointer replace the limit table. See below.)
+- Limit table below the gauge, each row with a background in the matching colour. (Removed in revision 1.)
 - Remaining values kept: 12 V, current, power, cooling, mode, clock, alarm list, and the Menu button. The "Temperature" row moves to the gauge centre.
 - Mockup: `images/Cooler-Main-redesign.png`. Inspiration: `docs/ScreenShots/Screenshot 2026-12-20 175553-Victron gauge.png` and `docs/ScreenShots/Screenshot 2026-12-20 175804-meater .png`.
 - The current page is kept as a disconnected backup until the new page is accepted.
@@ -42,7 +42,29 @@ Replace the main page with a 270 degree analog gauge plus the existing tabular v
 6. Decimals: centre one decimal, limit table two decimals.
 7. Arc colour: plain grey.
 
-The design is proposed and awaits your approval before firmware is written (project rule: design approved first).## Verification
+The design is proposed and awaits your approval before firmware is written (project rule: design approved first).
+
+## Revision 1 (2026-12-24)
+
+Requested by the user after the 0.7.0 device check. The colour-coded limit table did not read intuitively.
+
+- Limit table removed. Each limit pointer has a boxed label beside it: word then value on the left of the arc, value then word on the right. Values show one decimal.
+- Labels stack vertically when they would overlap, and stay inside the viewBox.
+- Labels use the settings names `minSet`, `maxSet`, `lowHard` and `highHard`. The `Hard` suffix marks the cut-off, so the names say what each limit does.
+- Label words are 16 and values 20 (SVG units), so the text is smaller than the numbers and both scale with the gauge. The viewBox was widened to `-120 0 540 270` so the labels are not clipped.
+- "Cooler / Temperature" title added above the centre value.
+- Removed: the table, its CSS and JS, and `kMainPageLegacy`. Revert is in git history.
+- Commits on `feature/002-gauge-labels`: label feature `4c597c0`, fonts, title and names `fffe788`, then the table and legacy removal.
+
+The design is proposed and awaits your approval before firmware is written (project rule: design approved first).### Verification of revision 1
+
+- [x] Headless Chrome, mocked `/status`, 520 px and 390 px: normal, forced left stack and forced right stack. No overlap. Renders as expected.
+- [x] Device, label version (user): no overlap in tests, including limits 1.0 apart, all-left, all-right and forced top stacks.
+- [x] Look accepted by user (2026-12-24), except the iPhone check of the final font sizes.
+- [ ] Firmware compile after the table and legacy removal (user, VS Code/PlatformIO).
+- [ ] Device check of the page without the table (user).
+
+### Verification of the 0.7.0 page
 
 - [x] Compiled (zero project warnings). Firmware build passes; RAM 34.2% (unchanged), flash 53.1% (+about 2.4 KB)
 - [x] Unit tested (native) for the angle mapping and clamping: `test/test_gauge_scale`, 5 tests; full native suite 235/235
@@ -56,6 +78,6 @@ The design is proposed and awaits your approval before firmware is written (proj
 
 - Font: Arial bold is used, not the Victron font. Rendering differs slightly from the Victron look, and the iPad font list is unverified. An embedded font is deferred.
 - The `/status` buffer (1024 bytes) is estimated at about 740 bytes worst case, not measured. Overflow returns HTTP 500 and does not corrupt memory.
-- The legacy main page is kept as an unused constant (`kMainPageLegacy`). It is not routed.
-- **Follow-up (user decision, 2026-12-21):** run the new main page for a while, then remove `kMainPageLegacy` in `src/hw/web_portal.cpp` and this note. Do it as a separate small commit.
+- On a 390 px wide phone the card is wider than the screen because of the Clock value (pre-existing, not changed in revision 1).
+- If several limits are close together, the stacked labels move away from their pointers. This is accepted; the user controls the limit spacing.
 - Version bump to 0.7.0 is pending the user's decision.
