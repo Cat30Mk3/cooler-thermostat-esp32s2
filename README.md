@@ -1,6 +1,6 @@
 # Cooler Thermostat - "Avalon Cool"
 
-This ptoject is an embedded thermostat system for the MobiCool Portable Cooler used on our sailboat Avalon.
+This project is an embedded thermostat system for the MobiCool Portable Cooler used on our sailboat Avalon.
 - The system provides a setpoint cooling algorithm with hysteresis replacing the original always-on design.
 - The system improves energy efficiency and prevents freeze up due to over cooling.
 - Safety features protect against battery depletion and failure of the cooling equipment.
