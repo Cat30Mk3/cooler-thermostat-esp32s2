@@ -2,7 +2,7 @@
 
 - **Issue:** [#2 Improve Main Page - adding graphical temperature gauge](https://github.com/Cat30Mk3/cooler-thermostat-esp32s2/issues/2)
 - **Status:** revision 1 implemented (limit labels replace the limit table); awaiting device check of the removed table
-- **Version:** 0.7.0 (proposed)
+- **Version:** 0.7.1 (revision 1 shipped as 0.7.1; 0.7.0 was the first gauge build)
 - **Branch:** feature/002-main-page-gauge (revision 1 on feature/002-gauge-labels)
 
 ## Problem
@@ -80,4 +80,4 @@ The design is proposed and awaits your approval before firmware is written (proj
 - The `/status` buffer (1024 bytes) is estimated at about 740 bytes worst case, not measured. Overflow returns HTTP 500 and does not corrupt memory.
 - On a 390 px wide phone the card is wider than the screen because of the Clock value (pre-existing, not changed in revision 1).
 - If several limits are close together, the stacked labels move away from their pointers. This is accepted; the user controls the limit spacing.
-- Version bump to 0.7.0 is pending the user's decision.
+- Version: bumped to 0.7.1 with revision 1 (`lib/Globals/src/config.h`).
