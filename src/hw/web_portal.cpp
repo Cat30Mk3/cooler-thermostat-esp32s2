@@ -72,47 +72,6 @@ constexpr char kAboutTemplate[] = R"HTML(<!doctype html><html><head><meta charse
 <button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
 </div></div></body></html>)HTML";
 
-// Previous main page (text table only), kept unused. Route it back in place of kMainPage to
-// revert the enhancement 002 gauge page.
-constexpr char kMainPageLegacy[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Main</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}h2{color:#333;margin:14px 14px 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.bg{background:#2e7d32;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}</style></head><body><div class='c'><h1>Cooler Main</h1><div class='bdy'>
-<table>
-<tr><td>Clock</td><td id="ck">--</td></tr>
-<tr><td>Temperature</td><td id="t">--</td></tr>
-<tr><td>12 V</td><td id="v">--</td></tr>
-<tr><td>Current</td><td id="a">--</td></tr>
-<tr><td>Power</td><td id="p">--</td></tr>
-<tr><td>Cooling</td><td id="c">--</td></tr>
-<tr><td>Mode</td><td id="m">--</td></tr>
-</table>
-<h2 id="s">No Alarm</h2>
-<ul id="al"></ul>
-<button type='button' class='btn bk' onclick='location.href="/menu"'>Menu</button>
-</div></div>
-<script>
-function f(v,d,u){return v===null?'--':v.toFixed(d)+u;}
-async function poll(){
-  try{
-    const r=await fetch('/status',{cache:'no-store'});
-    if(!r.ok){document.getElementById('s').textContent='Session ended. Reconnect to the AP.';return;}
-    const s=await r.json();
-    document.getElementById('t').textContent=f(s.temp,2,' C');
-    document.getElementById('ck').textContent=s.clock||'--';
-    document.getElementById('v').textContent=f(s.volts,2,' V');
-    document.getElementById('a').textContent=f(s.amps,2,' A');
-    document.getElementById('p').textContent=f(s.power,2,' W');
-    document.getElementById('c').textContent=s.cool?'ON':'OFF';
-    document.getElementById('m').textContent=s.mode==='MANUAL'?'MANUAL (manualOn '+(s.manualOn?'ON':'OFF')+')':'AUTO';
-    const n=s.alarms.length;
-    document.getElementById('s').textContent=n?n+(n===1?' active alarm':' active alarms'):'No Alarm';
-    const list=document.getElementById('al');
-    list.textContent='';
-    for(const x of s.alarms){const li=document.createElement('li');li.textContent=x.code+' - '+x.title;list.appendChild(li);}
-  }catch(e){}
-}
-poll();setInterval(poll,2000);
-</script>
-</body></html>)HTML";
-
 constexpr char kSystemPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler System</title><style>body{font-family:sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bn{background:#1fa3ec;}.bk{background:#888;}.br{background:#b00020;}input{width:100%;box-sizing:border-box;padding:6px;border:1px solid #ccc;border-radius:4px;font-size:.95em;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.ok{background:#e8f5e9;border-color:#66bb6a;}</style></head><body><div class='c'><h1>Cooler System</h1><div class='bdy'>
 <table>
 <tr><td>Health</td><td id="g">--</td></tr>
@@ -303,23 +262,23 @@ constexpr char kFactoryTemplate[] = R"HTML(<!doctype html><html><head><meta char
 
 // Main page (enhancement 002): 270 degree analog gauge with the limits, then the status table.
 // The browser only places the pointers from the angles in /status and fills in the values.
-constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Main</title><style>body{font-family:Arial,Helvetica,sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}h2{color:#333;margin:14px 14px 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bk{background:#888;}.lm td,.lm td:first-child{color:#fff;font-weight:bold;border-bottom:0;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.gv{font-family:Arial,Helvetica,sans-serif;font-weight:bold;}svg{display:block;margin:0 auto;width:100%;max-width:300px;}</style></head><body><div class='c'><h1>Cooler Main</h1><div class='bdy'>
-<svg viewBox='0 0 300 250'>
+constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Cooler Main</title><style>body{font-family:Arial,Helvetica,sans-serif;background:#1a1a1a;margin:0;padding:10px;}.c{max-width:500px;margin:0 auto;background:#fff;border-radius:6px;overflow:hidden;}h1{background:#1fa3ec;color:#fff;padding:8px 14px;margin:0;font-size:1.1em;font-weight:bold;}h2{color:#333;margin:14px 14px 4px;font-size:.95em;border-bottom:1px solid #ddd;padding-bottom:4px;}.bdy{padding:10px 14px;}table{width:100%;border-collapse:collapse;font-size:.9em;}td{padding:5px 4px;border-bottom:1px solid #eee;}td:first-child{font-weight:bold;color:#555;width:44%;}.btn{display:block;width:100%;padding:11px;border:0;border-radius:4px;font-size:1em;font-family:inherit;cursor:pointer;margin:5px 0;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box;}.bk{background:#888;}.msg{background:#fff3cd;border:1px solid #ffc107;padding:8px;border-radius:4px;margin:6px 0;color:#555;font-size:.9em;}.gv{font-family:Arial,Helvetica,sans-serif;font-weight:bold;}.gl{font-family:Arial,Helvetica,sans-serif;font-weight:normal;}svg{display:block;margin:0 auto;width:100%;max-width:480px;}</style></head><body><div class='c'><h1>Cooler Main</h1><div class='bdy'>
+<svg viewBox='-120 0 540 270'>
 <path d='M65.15 234.85 A120 120 0 1 1 234.85 234.85' fill='none' stroke='#bbb' stroke-width='10'/>
 <g id='pLow' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#1565c0'/></g>
 <g id='pHigh' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#c62828'/></g>
 <g id='pMin' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#2e7d32'/></g>
 <g id='pMax' transform='rotate(-135 150 150)'><polygon points='150,22 143,10 157,10' fill='#ef6c00'/></g>
 <g id='pAct' transform='rotate(-135 150 150)'><polygon points='150,40 143,66 157,66' fill='#000'/></g>
-<text class='gv' x='150' y='158' text-anchor='middle' font-size='48' fill='#222' id='tv'>--</text>
-<text class='gv' x='150' y='186' text-anchor='middle' font-size='20' fill='#555'>&deg;C</text>
+<g id='lb-min' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='16' fill='#333'>minSet</text><text class='gv ln' font-size='20' fill='#222'>--</text></g>
+<g id='lb-max' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='16' fill='#333'>maxSet</text><text class='gv ln' font-size='20' fill='#222'>--</text></g>
+<g id='lb-low' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='16' fill='#333'>lowHard</text><text class='gv ln' font-size='20' fill='#222'>--</text></g>
+<g id='lb-high' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='16' fill='#333'>highHard</text><text class='gv ln' font-size='20' fill='#222'>--</text></g>
+<text class='gl' x='150' y='100' text-anchor='middle' font-size='20' fill='#1fa3ec'>Cooler</text>
+<text class='gl' x='150' y='122' text-anchor='middle' font-size='20' fill='#1fa3ec'>Temperature</text>
+<text class='gv' x='150' y='188' text-anchor='middle' font-size='48' fill='#222' id='tv'>--</text>
+<text class='gv' x='150' y='214' text-anchor='middle' font-size='20' fill='#555'>&deg;C</text>
 </svg>
-<table style='margin-top:8px'>
-<tr class='lm' style='background:rgba(46,125,50,0.65)'><td>Min set</td><td id='lMin'>--</td></tr>
-<tr class='lm' style='background:rgba(239,108,0,0.65)'><td>Max set</td><td id='lMax'>--</td></tr>
-<tr class='lm' style='background:rgba(21,101,192,0.65)'><td>Low limit</td><td id='lLow'>--</td></tr>
-<tr class='lm' style='background:rgba(198,40,40,0.65)'><td>High limit</td><td id='lHigh'>--</td></tr>
-</table>
 <table style='margin-top:8px'>
 <tr><td>Clock</td><td id="ck">--</td></tr>
 <tr><td>12 V</td><td id="v">--</td></tr>
@@ -335,6 +294,40 @@ constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='ut
 <script>
 function f(v,d,u){return v===null?'--':v.toFixed(d)+u;}
 function rot(id,a){document.getElementById(id).setAttribute('transform','rotate('+a+' 150 150)');}
+// Limit labels beside the pointers. Left-side labels (angle below 0) read word then value, right-side read value then word.
+const LB=[{id:'min',word:'minSet',ang:'aMin',val:'minSet'},{id:'max',word:'maxSet',ang:'aMax',val:'maxSet'},
+{id:'low',word:'lowHard',ang:'aLow',val:'lowHard'},{id:'high',word:'highHard',ang:'aHigh',val:'highHard'}];
+const LH=30,LV=3,LG=6,LP=6,LS=5,LR=140,LMIN=LH/2+2,LMAX=270-LH/2-2;
+// Keeps labels on one side in order and at least one box apart, moving them back inside the viewBox if needed.
+function spread(list){
+  const step=LH+LV,n=list.length;
+  if(!n)return;
+  for(let i=1;i<n;i++)if(list[i].yc<list[i-1].yc+step)list[i].yc=list[i-1].yc+step;
+  if(list[n-1].yc>LMAX){list[n-1].yc=LMAX;for(let i=n-2;i>=0;i--)if(list[i].yc>list[i+1].yc-step)list[i].yc=list[i+1].yc-step;}
+  if(list[0].yc<LMIN){list[0].yc=LMIN;for(let i=1;i<n;i++)if(list[i].yc<list[i-1].yc+step)list[i].yc=list[i-1].yc+step;}
+}
+function drawLabels(s){
+  const items=[];
+  for(const b of LB){
+    const g=document.getElementById('lb-'+b.id),a=s[b.ang],v=s[b.val];
+    if(a==null||v==null){g.style.display='none';continue;}
+    g.style.display='';
+    const wt=g.querySelector('.lw'),nt=g.querySelector('.ln');
+    nt.textContent=v.toFixed(1);
+    const ww=wt.getComputedTextLength(),nw=nt.getComputedTextLength(),r=a*Math.PI/180;
+    const ty=150-LR*Math.cos(r);
+    items.push({g,wt,nt,ww,nw,W:ww+nw+LS+2*LP,a,tx:150+LR*Math.sin(r),ty,yc:ty});
+  }
+  const left=items.filter(o=>o.a<0).sort((p,q)=>p.yc-q.yc),right=items.filter(o=>o.a>=0).sort((p,q)=>p.yc-q.yc);
+  spread(left);spread(right);
+  for(const o of items){
+    const isLeft=o.a<0,x0=isLeft?o.tx-LG-o.W:o.tx+LG;
+    const rect=o.g.querySelector('.lr');
+    rect.setAttribute('x',x0);rect.setAttribute('y',o.yc-LH/2);rect.setAttribute('width',o.W);rect.setAttribute('height',LH);
+    o.wt.setAttribute('x',isLeft?x0+LP:x0+LP+o.nw+LS);o.wt.setAttribute('y',o.yc+5.8);
+    o.nt.setAttribute('x',isLeft?x0+LP+o.ww+LS:x0+LP);o.nt.setAttribute('y',o.yc+7.2);
+  }
+}
 async function poll(){
   try{
     const r=await fetch('/status',{cache:'no-store'});
@@ -345,10 +338,7 @@ async function poll(){
     document.getElementById('pAct').style.display=hasT?'':'none';
     if(hasT)rot('pAct',s.aTemp);
     rot('pMin',s.aMin);rot('pMax',s.aMax);rot('pLow',s.aLow);rot('pHigh',s.aHigh);
-    document.getElementById('lMin').textContent=f(s.minSet,2,'\u00B0C');
-    document.getElementById('lMax').textContent=f(s.maxSet,2,'\u00B0C');
-    document.getElementById('lLow').textContent=f(s.lowHard,2,'\u00B0C');
-    document.getElementById('lHigh').textContent=f(s.highHard,2,'\u00B0C');
+    drawLabels(s);
     document.getElementById('ck').textContent=s.clock||'--';
     document.getElementById('v').textContent=f(s.volts,2,' V');
     document.getElementById('a').textContent=f(s.amps,2,' A');
