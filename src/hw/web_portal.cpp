@@ -276,8 +276,8 @@ constexpr char kMainPage[] = R"HTML(<!doctype html><html><head><meta charset='ut
 <g id='lb-high' style='display:none'><rect class='lr' rx='4' fill='#fff' stroke='#333' stroke-width='1.5'/><text class='gl lw' font-size='16' fill='#333'>highHard</text><text class='gv ln' font-size='20' fill='#222'>--</text></g>
 <text class='gl' x='150' y='100' text-anchor='middle' font-size='20' fill='#1fa3ec'>Cooler</text>
 <text class='gl' x='150' y='122' text-anchor='middle' font-size='20' fill='#1fa3ec'>Temperature</text>
-<text class='gv' x='150' y='166' text-anchor='middle' font-size='48' fill='#222' id='tv'>--</text>
-<text class='gv' x='150' y='192' text-anchor='middle' font-size='20' fill='#555'>&deg;C</text>
+<text class='gv' x='150' y='188' text-anchor='middle' font-size='48' fill='#222' id='tv'>--</text>
+<text class='gv' x='150' y='214' text-anchor='middle' font-size='20' fill='#555'>&deg;C</text>
 </svg>
 <table style='margin-top:8px'>
 <tr><td>Clock</td><td id="ck">--</td></tr>
