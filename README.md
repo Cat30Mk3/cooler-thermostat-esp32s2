@@ -34,8 +34,8 @@ This ptoject is an embedded thermostat system for the MobiCool Portable Cooler u
 
 
 <p align="center">
-  <img align="middle" width="45%"  alt="ESP32 S2 PCB" src="images\cooler thermostat pcb.jpg"/>
-  <img align="middle" width="45%" alt="Serial CLI" src="images\cooler thermostat pcb.jpg"/>
+  <img align="middle" width="45%"  alt="Schematic" src="images\cooler thermostat schematic.jpg"/>
+  <img align="middle" width="45%" alt="PCB" src="images\cooler thermostat pcb.jpg"/>
 </p>
 
 ## Features
