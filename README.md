@@ -13,7 +13,7 @@ This project is an embedded thermostat system for the MobiCool Portable Cooler u
 </p>
 
 <p align="center">
-<img width="100%" width="973" height="1521" alt="PCB - photo" src=images\PCB.jpg/>
+<img width="100%" width="973" height="1521" alt="PCB - photo" src=images\PCB.jpeg/>
 </p>
 
 
